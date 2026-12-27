@@ -139,6 +139,7 @@ int main(void) {
     sceGuEnable(GU_SCISSOR_TEST);
     sceGuDepthFunc(GU_GEQUAL);
     sceGuEnable(GU_DEPTH_TEST);
+    sceGuEnable(GU_CLIP_PLANES);
     sceGuShadeModel(GU_SMOOTH);
     sceGuDisable(GU_CULL_FACE);
     sceGuEnable(GU_TEXTURE_2D);
@@ -208,6 +209,7 @@ int main(void) {
         sceGumLoadIdentity();
 
         sceGuTexMode(GU_PSM_8888, 0, 0, 0);
+        sceGuTexFlush();
         sceGuTexImage(0, map.hdr.tex_width, map.hdr.tex_height,
                       map.hdr.tex_width, map.tex);
         sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
@@ -229,3 +231,4 @@ int main(void) {
     sceKernelExitGame();
     return 0;
 }
+
