@@ -60,7 +60,7 @@ static int load_map(const char *path, LoadedMap *m) {
     fseek(fp, 0, SEEK_END);
     long sz = ftell(fp);
     fseek(fp, 0, SEEK_SET);
-    if (sz <= (long)sizeof(PmapHeader)) {
+    if ((long)sizeof(PmapHeader) >= sz) {
         fclose(fp);
         return 0;
     }
@@ -150,7 +150,47 @@ int main(void) {
 
         float ax = ((int)pad.Lx - 128) / 128.0f;
         float ay = ((int)pad.Ly - 128) / 128.0f;
-        if (fabsf(ax) = 3000) batch = 3000;
+        if (0.15f > fabsf(ax)) ax = 0.0f;
+        if (0.15f > fabsf(ay)) ay = 0.0f;
+
+        float fx = -sinf(yaw), fz = -cosf(yaw);
+        float rx =  cosf(yaw), rz = -sinf(yaw);
+        float speed = 0.25f;
+        px += (fx * (-ay) + rx * ax) * speed;
+        pz += (fz * (-ay) + rz * ax) * speed;
+
+        sceGuStart(GU_DIRECT, dlist);
+        sceGuClearColor(0xFF8C623E);
+        sceGuClearDepth(0);
+        sceGuClear(GU_COLOR_BUFFER_BIT | GU_DEPTH_BUFFER_BIT);
+
+        sceGumMatrixMode(GU_PROJECTION);
+        sceGumLoadIdentity();
+        sceGumPerspective(65.0f, 16.0f / 9.0f, 0.2f, 250.0f);
+
+        sceGumMatrixMode(GU_VIEW);
+        sceGumLoadIdentity();
+        ScePspFVector3 eye = { px, py, pz };
+        ScePspFVector3 at  = { px + fx, py, pz + fz };
+        ScePspFVector3 up  = { 0.0f, 1.0f, 0.0f };
+        sceGumLookAt(&eye, &at, &up);
+
+        sceGumMatrixMode(GU_MODEL);
+        sceGumLoadIdentity();
+
+        sceGuTexMode(GU_PSM_8888, 0, 0, 0);
+        sceGuTexFlush();
+        sceGuTexImage(0, map.hdr.tex_width, map.hdr.tex_height,
+                      map.hdr.tex_width, map.tex);
+        sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
+        sceGuTexFilter(GU_NEAREST, GU_NEAREST);
+        sceGuTexWrap(GU_REPEAT, GU_REPEAT);
+
+        uint32_t total = map.hdr.vertex_count;
+        uint32_t offset = 0;
+        while (total > offset) {
+            uint32_t rem = total - offset;
+            uint32_t batch = (rem > 3000u) ? 3000u : rem;
             sceGumDrawArray(GU_TRIANGLES,
                             GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D,
                             (int)batch, 0, map.verts + offset);
