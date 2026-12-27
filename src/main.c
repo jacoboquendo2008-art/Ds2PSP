@@ -252,3 +252,40 @@ int main(void) {
 
         for (uint32_t b = 0; b != map.hdr.batch_count; b++) {
             PmapBatch batch = map.batches[b];
+
+            uint32_t tidx = (map.hdr.tex_count > batch.tex_index) ? batch.tex_index : 0u;
+            sceGuTexFlush();
+            sceGuTexImage(0, (int)map.hdr.tex_size, (int)map.hdr.tex_size, (int)map.hdr.tex_size, map.tex_base + (size_t)tidx * tex_stride);
+            uint32_t offset = 0;
+            while (batch.vertex_count > offset) {
+                uint32_t rem = batch.vertex_count - offset;
+                uint32_t chunk = (rem > 3000u) ? 3000u : rem;
+                sceGumDrawArray(GU_TRIANGLES, GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, (int)chunk, 0, map.verts + batch.start_vertex + offset);
+                offset += chunk;
+            }
+        }
+
+        sceGuDisable(GU_TEXTURE_2D);
+        ScePspFVector3 ppos = { px, py, pz };
+        sceGumTranslate(&ppos);
+        sceGumRotateY(yaw);
+        sceGumDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 36, 0, player_box);
+        sceGuFinish();
+        sceGuSync(0, 0);
+
+        pspDebugScreenSetOffset((int)fbp0);
+        pspDebugScreenSetXY(0, 0);
+        pspDebugScreenPrintf("%s | batches=%u | tex=%ux%u | SELECT=fly", walk_mode ? "WALK" : "FLY ", (unsigned int)map.hdr.batch_count, (unsigned int)map.hdr.tex_size, (unsigned int)map.hdr.tex_size);
+
+        sceDisplayWaitVblankStart();
+        void *tmp = fbp0;
+        fbp0 = fbp1;
+        fbp1 = tmp;
+        sceGuSwapBuffers();
+    }
+
+    if (map.raw) free(map.raw);
+    sceGuTerm();
+    sceKernelExitGame();
+    return 0;
+}
