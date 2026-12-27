@@ -253,3 +253,32 @@ int main(void) {
         while (total > offset) {
             uint32_t rem = total - offset;
             uint32_t batch = (rem > 3000u) ? 3000u : rem;
+
+            sceGumDrawArray(GU_TRIANGLES, GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, (int)batch, 0, map.verts + offset);
+            offset += batch;
+        }
+
+        sceGuDisable(GU_TEXTURE_2D);
+        ScePspFVector3 ppos = { px, py, pz };
+        sceGumTranslate(&ppos);
+        sceGumRotateY(yaw);
+        sceGumDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 36, 0, player_box);
+        sceGuFinish();
+        sceGuSync(0, 0);
+
+        pspDebugScreenSetOffset((int)fbp0);
+        pspDebugScreenSetXY(0, 0);
+        pspDebugScreenPrintf("%s | floor_tris=%u | pos=(%.1f,%.1f,%.1f) | SELECT=fly", walk_mode ? "WALK" : "FLY ", (unsigned int)map.hdr.col_tri_count, px, py, pz);
+
+        sceDisplayWaitVblankStart();
+        void *tmp = fbp0;
+        fbp0 = fbp1;
+        fbp1 = tmp;
+        sceGuSwapBuffers();
+    }
+
+    if (map.raw) free(map.raw);
+    sceGuTerm();
+    sceKernelExitGame();
+    return 0;
+}
