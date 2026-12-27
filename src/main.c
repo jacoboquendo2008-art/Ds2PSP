@@ -27,18 +27,18 @@ typedef struct {
 } __attribute__((aligned(4))) ColorVert;
 
 static ColorVert __attribute__((aligned(16))) player_box[36] = {
-    { 0xFF3355CCu, -0.22f, 0.00f,  0.16f }, { 0xFF3355CCu,  0.22f, 0.00f,  0.16f }, { 0xFF5588EEu,  0.22f, 1.10f,  0.16f },
-    { 0xFF3355CCu, -0.22f, 0.00f,  0.16f }, { 0xFF5588EEu,  0.22f, 1.10f,  0.16f }, { 0xFF5588EEu, -0.22f, 1.10f,  0.16f },
-    { 0xFF223388u,  0.22f, 0.00f, -0.16f }, { 0xFF223388u, -0.22f, 0.00f, -0.16f }, { 0xFF4466CCu, -0.22f, 1.10f, -0.16f },
-    { 0xFF223388u,  0.22f, 0.00f, -0.16f }, { 0xFF4466CCu, -0.22f, 1.10f, -0.16f }, { 0xFF4466CCu,  0.22f, 1.10f, -0.16f },
-    { 0xFF2840AAu, -0.22f, 0.00f, -0.16f }, { 0xFF2840AAu, -0.22f, 0.00f,  0.16f }, { 0xFF4470DDu, -0.22f, 1.10f,  0.16f },
-    { 0xFF2840AAu, -0.22f, 0.00f, -0.16f }, { 0xFF4470DDu, -0.22f, 1.10f,  0.16f }, { 0xFF4470DDu, -0.22f, 1.10f, -0.16f },
-    { 0xFF2840AAu,  0.22f, 0.00f,  0.16f }, { 0xFF2840AAu,  0.22f, 0.00f, -0.16f }, { 0xFF4470DDu,  0.22f, 1.10f, -0.16f },
-    { 0xFF2840AAu,  0.22f, 0.00f,  0.16f }, { 0xFF4470DDu,  0.22f, 1.10f, -0.16f }, { 0xFF4470DDu,  0.22f, 1.10f,  0.16f },
+    { 0xFFCC5533u, -0.22f, 0.00f,  0.16f }, { 0xFFCC5533u,  0.22f, 0.00f,  0.16f }, { 0xFFEE8855u,  0.22f, 1.10f,  0.16f },
+    { 0xFFCC5533u, -0.22f, 0.00f,  0.16f }, { 0xFFEE8855u,  0.22f, 1.10f,  0.16f }, { 0xFFEE8855u, -0.22f, 1.10f,  0.16f },
+    { 0xFF883322u,  0.22f, 0.00f, -0.16f }, { 0xFF883322u, -0.22f, 0.00f, -0.16f }, { 0xFFCC6644u, -0.22f, 1.10f, -0.16f },
+    { 0xFF883322u,  0.22f, 0.00f, -0.16f }, { 0xFFCC6644u, -0.22f, 1.10f, -0.16f }, { 0xFFCC6644u,  0.22f, 1.10f, -0.16f },
+    { 0xFFAA4028u, -0.22f, 0.00f, -0.16f }, { 0xFFAA4028u, -0.22f, 0.00f,  0.16f }, { 0xFFDD7044u, -0.22f, 1.10f,  0.16f },
+    { 0xFFAA4028u, -0.22f, 0.00f, -0.16f }, { 0xFFDD7044u, -0.22f, 1.10f,  0.16f }, { 0xFFDD7044u, -0.22f, 1.10f, -0.16f },
+    { 0xFFAA4028u,  0.22f, 0.00f,  0.16f }, { 0xFFAA4028u,  0.22f, 0.00f, -0.16f }, { 0xFFDD7044u,  0.22f, 1.10f, -0.16f },
+    { 0xFFAA4028u,  0.22f, 0.00f,  0.16f }, { 0xFFDD7044u,  0.22f, 1.10f, -0.16f }, { 0xFFDD7044u,  0.22f, 1.10f,  0.16f },
     { 0xFFDDDDDDu, -0.22f, 1.10f,  0.16f }, { 0xFFDDDDDDu,  0.22f, 1.10f,  0.16f }, { 0xFFFFFFFFu,  0.22f, 1.10f, -0.16f },
     { 0xFFDDDDDDu, -0.22f, 1.10f,  0.16f }, { 0xFFFFFFFFu,  0.22f, 1.10f, -0.16f }, { 0xFFFFFFFFu, -0.22f, 1.10f, -0.16f },
-    { 0xFF111122u, -0.22f, 0.00f, -0.16f }, { 0xFF111122u,  0.22f, 0.00f, -0.16f }, { 0xFF111122u,  0.22f, 0.00f,  0.16f },
-    { 0xFF111122u, -0.22f, 0.00f, -0.16f }, { 0xFF111122u,  0.22f, 0.00f,  0.16f }, { 0xFF111122u, -0.22f, 0.00f,  0.16f }
+    { 0xFF221111u, -0.22f, 0.00f, -0.16f }, { 0xFF221111u,  0.22f, 0.00f, -0.16f }, { 0xFF221111u,  0.22f, 0.00f,  0.16f },
+    { 0xFF221111u, -0.22f, 0.00f, -0.16f }, { 0xFF221111u,  0.22f, 0.00f,  0.16f }, { 0xFF221111u, -0.22f, 0.00f,  0.16f }
 };
 
 typedef struct {
@@ -46,7 +46,8 @@ typedef struct {
     PmapHeader hdr;
     PmapVertex *verts;
     float *col_tris;
-    uint32_t *tex;
+    PmapBatch *batches;
+    uint8_t *tex_base;
 } LoadedMap;
 
 static int exit_callback(int a, int b, void *c) {
@@ -87,7 +88,8 @@ static int load_map(const char *path, LoadedMap *m) {
     m->hdr = hdr;
     m->verts = (PmapVertex *)(buf + hdr.vertex_offset);
     m->col_tris = (float *)(buf + hdr.col_offset);
-    m->tex = (uint32_t *)(buf + hdr.tex_offset);
+    m->batches = (PmapBatch *)(buf + hdr.batch_offset);
+    m->tex_base = buf + hdr.tex_offset;
     sceKernelDcacheWritebackInvalidateAll();
     return 1;
 }
@@ -138,7 +140,7 @@ int main(void) {
     LoadedMap map;
     memset(&map, 0, sizeof(map));
     if (!load_map("assets/test_a.pmap", &map)) {
-        pspDebugScreenPrintf("ERROR: Failed to load assets/test_a.pmap\n");
+        pspDebugScreenPrintf("ERROR: Failed to load PMAP v2 assets/test_a.pmap\n");
         sceKernelDelayThread(5000000);
         sceKernelExitGame();
         return 0;
@@ -164,7 +166,8 @@ int main(void) {
     sceGuShadeModel(GU_SMOOTH);
     sceGuDisable(GU_CULL_FACE);
     sceGuEnable(GU_TEXTURE_2D);
-    sceGuDisable(GU_FOG);
+    sceGuEnable(GU_FOG);
+    sceGuFog(map.hdr.fog_near, map.hdr.fog_far, map.hdr.fog_color);
     sceGuDisplay(GU_TRUE);
     sceGuFinish();
     sceGuSync(0, 0);
@@ -172,6 +175,7 @@ int main(void) {
     float spawn_x = 0.0f, spawn_y = 2.0f, spawn_z = -20.0f;
     pick_best_spawn(&map, &spawn_x, &spawn_y, &spawn_z);
     float px = spawn_x, py = spawn_y, pz = spawn_z, vy = 0.0f, yaw = 0.0f;
+    size_t tex_stride = (size_t)map.hdr.tex_size * (size_t)map.hdr.tex_size * 4u;
 
     int walk_mode = 1;
     unsigned int prev_buttons = 0;
@@ -225,7 +229,7 @@ int main(void) {
 
         float cam_x = px - fx * 3.2f, cam_y = py + 2.0f, cam_z = pz - fz * 3.2f;
         sceGuStart(GU_DIRECT, dlist);
-        sceGuClearColor(0xFF8C623E);
+        sceGuClearColor(map.hdr.fog_color);
         sceGuClearDepth(0);
         sceGuClear(GU_COLOR_BUFFER_BIT | GU_DEPTH_BUFFER_BIT);
         sceGumMatrixMode(GU_PROJECTION);
@@ -242,43 +246,9 @@ int main(void) {
 
         sceGuEnable(GU_TEXTURE_2D);
         sceGuTexMode(GU_PSM_8888, 0, 0, 0);
-        sceGuTexFlush();
-        sceGuTexImage(0, map.hdr.tex_width, map.hdr.tex_height,
-                      map.hdr.tex_width, map.tex);
         sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
         sceGuTexFilter(GU_LINEAR, GU_LINEAR);
         sceGuTexWrap(GU_REPEAT, GU_REPEAT);
 
-        uint32_t total = map.hdr.vertex_count, offset = 0;
-        while (total > offset) {
-            uint32_t rem = total - offset;
-            uint32_t batch = (rem > 3000u) ? 3000u : rem;
-
-            sceGumDrawArray(GU_TRIANGLES, GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, (int)batch, 0, map.verts + offset);
-            offset += batch;
-        }
-
-        sceGuDisable(GU_TEXTURE_2D);
-        ScePspFVector3 ppos = { px, py, pz };
-        sceGumTranslate(&ppos);
-        sceGumRotateY(yaw);
-        sceGumDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 36, 0, player_box);
-        sceGuFinish();
-        sceGuSync(0, 0);
-
-        pspDebugScreenSetOffset((int)fbp0);
-        pspDebugScreenSetXY(0, 0);
-        pspDebugScreenPrintf("%s | floor_tris=%u | pos=(%.1f,%.1f,%.1f) | SELECT=fly", walk_mode ? "WALK" : "FLY ", (unsigned int)map.hdr.col_tri_count, px, py, pz);
-
-        sceDisplayWaitVblankStart();
-        void *tmp = fbp0;
-        fbp0 = fbp1;
-        fbp1 = tmp;
-        sceGuSwapBuffers();
-    }
-
-    if (map.raw) free(map.raw);
-    sceGuTerm();
-    sceKernelExitGame();
-    return 0;
-}
+        for (uint32_t b = 0; b != map.hdr.batch_count; b++) {
+            PmapBatch batch = map.batches[b];
