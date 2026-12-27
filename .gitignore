@@ -1,0 +1,11 @@
+assets/
+*.pmap
+*.bhd
+*.bdt
+*.dcx
+*.flver
+*.tpf
+*.o
+*.elf
+*.SFO
+EBOOT.PBP
