@@ -46,6 +46,7 @@ typedef struct {
     PmapHeader hdr;
     PmapVertex *verts;
     float *col_tris;
+    uint32_t *tex;
 } LoadedMap;
 
 static int exit_callback(int a, int b, void *c) {
@@ -86,6 +87,7 @@ static int load_map(const char *path, LoadedMap *m) {
     m->hdr = hdr;
     m->verts = (PmapVertex *)(buf + hdr.vertex_offset);
     m->col_tris = (float *)(buf + hdr.col_offset);
+    m->tex = (uint32_t *)(buf + hdr.tex_offset);
     sceKernelDcacheWritebackInvalidateAll();
     return 1;
 }
@@ -161,7 +163,7 @@ int main(void) {
     sceGuEnable(GU_CLIP_PLANES);
     sceGuShadeModel(GU_SMOOTH);
     sceGuDisable(GU_CULL_FACE);
-    sceGuDisable(GU_TEXTURE_2D);
+    sceGuEnable(GU_TEXTURE_2D);
     sceGuDisable(GU_FOG);
     sceGuDisplay(GU_TRUE);
     sceGuFinish();
@@ -238,38 +240,16 @@ int main(void) {
         sceGumMatrixMode(GU_MODEL);
         sceGumLoadIdentity();
 
+        sceGuEnable(GU_TEXTURE_2D);
+        sceGuTexMode(GU_PSM_8888, 0, 0, 0);
+        sceGuTexFlush();
+        sceGuTexImage(0, map.hdr.tex_width, map.hdr.tex_height,
+                      map.hdr.tex_width, map.tex);
+        sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
+        sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+        sceGuTexWrap(GU_REPEAT, GU_REPEAT);
+
         uint32_t total = map.hdr.vertex_count, offset = 0;
         while (total > offset) {
             uint32_t rem = total - offset;
             uint32_t batch = (rem > 3000u) ? 3000u : rem;
-            sceGumDrawArray(GU_TRIANGLES, GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, (int)batch, 0, map.verts + offset);
-            offset += batch;
-        }
-
-        ScePspFVector3 ppos = { px, py, pz };
-        sceGumTranslate(&ppos);
-        sceGumRotateY(yaw);
-        sceGumDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 36, 0, player_box);
-        sceGuFinish();
-        sceGuSync(0, 0);
-
-        pspDebugScreenSetOffset((int)fbp0);
-                pspDebugScreenSetXY(0, 0);
-        pspDebugScreenPrintf("%s | floor_tris=%u | pos=(%.1f,%.1f,%.1f) | SELECT=fly",
-                             walk_mode ? "WALK" : "FLY ",
-                             (unsigned int)map.hdr.col_tri_count,
-                             px, py, pz);
-
-        sceDisplayWaitVblankStart();
-        void *tmp = fbp0;
-        fbp0 = fbp1;
-        fbp1 = tmp;
-        sceGuSwapBuffers();
-    }
-
-    if (map.raw) free(map.raw);
-    sceGuTerm();
-    sceKernelExitGame();
-    return 0;
-}
-
