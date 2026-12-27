@@ -104,7 +104,7 @@ static int sample_floor_y(const LoadedMap *m, float x, float z, float ref_y, flo
         float a = ((z1 - z2) * (x - x2) + (x2 - x1) * (z - z2)) / denom;
         float b = ((z2 - z0) * (x - x2) + (x0 - x2) * (z - z2)) / denom;
         float c = 1.0f - a - b;
-        if (a >= -0.02f && b >= -0.02f && c >= -0.02f) {
+        if (a >= -0.05f && b >= -0.05f && c >= -0.05f) {
             float hy = a * y0 + b * y1 + c * y2;
             if (max_y >= hy && hy > best_y) {
                 best_y = hy;
@@ -114,6 +114,20 @@ static int sample_floor_y(const LoadedMap *m, float x, float z, float ref_y, flo
     }
     if (found) *out_y = best_y;
     return found;
+}
+
+static void pick_best_spawn(const LoadedMap *m, float *sx, float *sy, float *sz) {
+    float best_area = -1.0f;
+    for (uint32_t i = 0; i != m->hdr.col_tri_count; i++) {
+        const float *t = m->col_tris + i * 9;
+        float area = fabsf((t[3] - t[0]) * (t[8] - t[2]) - (t[6] - t[0]) * (t[5] - t[2]));
+        if (area > best_area) {
+            best_area = area;
+            *sx = (t[0] + t[3] + t[6]) / 3.0f;
+            *sy = (t[1] + t[4] + t[7]) / 3.0f;
+            *sz = (t[2] + t[5] + t[8]) / 3.0f;
+        }
+    }
 }
 
 int main(void) {
@@ -153,13 +167,9 @@ int main(void) {
     sceGuFinish();
     sceGuSync(0, 0);
 
-    float px = 0.0f, py = 2.0f, pz = -20.0f, vy = 0.0f, yaw = 0.0f;
-    if (map.hdr.col_tri_count > 0) {
-        const float *t = map.col_tris;
-        px = (t[0] + t[3] + t[6]) / 3.0f;
-        py = (t[1] + t[4] + t[7]) / 3.0f + 0.05f;
-        pz = (t[2] + t[5] + t[8]) / 3.0f;
-    }
+    float spawn_x = 0.0f, spawn_y = 2.0f, spawn_z = -20.0f;
+    pick_best_spawn(&map, &spawn_x, &spawn_y, &spawn_z);
+    float px = spawn_x, py = spawn_y, pz = spawn_z, vy = 0.0f, yaw = 0.0f;
 
     int walk_mode = 1;
     unsigned int prev_buttons = 0;
@@ -174,31 +184,39 @@ int main(void) {
         prev_buttons = pad.Buttons;
         if (pad.Buttons & (PSP_CTRL_LTRIGGER | PSP_CTRL_SQUARE)) yaw += 0.045f;
         if (pad.Buttons & (PSP_CTRL_RTRIGGER | PSP_CTRL_CIRCLE)) yaw -= 0.045f;
+
         float ax = ((int)pad.Lx - 128) / 128.0f;
         float ay = ((int)pad.Ly - 128) / 128.0f;
         if (0.15f > fabsf(ax)) ax = 0.0f;
         if (0.15f > fabsf(ay)) ay = 0.0f;
+
         float fx = -sinf(yaw), fz = -cosf(yaw), rx = cosf(yaw), rz = -sinf(yaw);
-        float move_speed = walk_mode ? 0.14f : 0.30f;
-        float nx = px + (fx * (-ay) + rx * ax) * move_speed;
-        float nz = pz + (fz * (-ay) + rz * ax) * move_speed;
+        float move_speed = walk_mode ? 0.16f : 0.30f;
+        px += (fx * (-ay) + rx * ax) * move_speed;
+        pz += (fz * (-ay) + rz * ax) * move_speed;
+
         if (walk_mode) {
-            float floor_y = 0.0f;
-            if (sample_floor_y(&map, nx, nz, py, 0.85f, &floor_y)) {
-                px = nx;
-                pz = nz;
-                if (py - floor_y > 0.12f) {
-                    vy -= 0.018f;
+            float floor_y = py;
+            if (sample_floor_y(&map, px, pz, py, 1.25f, &floor_y)) {
+                if (py - floor_y > 0.15f) {
+                    vy -= 0.02f;
                     py += vy;
                     if (floor_y > py) { py = floor_y; vy = 0.0f; }
                 } else {
                     py = floor_y;
                     vy = 0.0f;
                 }
+            } else {
+                vy -= 0.02f;
+                py += vy;
+                if (spawn_y - 18.0f > py) {
+                    px = spawn_x;
+                    py = spawn_y;
+                    pz = spawn_z;
+                    vy = 0.0f;
+                }
             }
         } else {
-            px = nx;
-            pz = nz;
             if (pad.Buttons & PSP_CTRL_UP) py += 0.25f;
             if (pad.Buttons & PSP_CTRL_DOWN) py -= 0.25f;
         }
@@ -236,7 +254,7 @@ int main(void) {
         sceGuSync(0, 0);
 
         pspDebugScreenSetOffset((int)fbp0);
-        pspDebugScreenSetXY(0, 0);
+                pspDebugScreenSetXY(0, 0);
         pspDebugScreenPrintf("%s | floor_tris=%u | pos=(%.1f,%.1f,%.1f) | SELECT=fly",
                              walk_mode ? "WALK" : "FLY ",
                              (unsigned int)map.hdr.col_tri_count,
@@ -254,3 +272,4 @@ int main(void) {
     sceKernelExitGame();
     return 0;
 }
+
