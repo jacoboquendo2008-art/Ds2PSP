@@ -12,7 +12,7 @@
 
 PSP_MODULE_INFO("DS2PSP_POC", 0, 1, 0);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
-PSP_HEAP_SIZE_MAX();
+PSP_HEAP_SIZE_KB(-2048);
 
 #define BUF_WIDTH  512
 #define SCR_WIDTH  480
@@ -100,13 +100,15 @@ static int load_map(const char *path, LoadedMap *m) {
 int main(void) {
     setup_callbacks();
 
-    void *ram_probe = malloc(36u * 1024u * 1024u); if (ram_probe) free(ram_probe); if (!ram_probe) {
+    void *ram_probe = malloc(36u * 1024u * 1024u);
+    if (!ram_probe) {
         pspDebugScreenInit();
         pspDebugScreenPrintf("ERROR: Requires PSP-2000/3000 (64 MiB RAM).\n");
         sceKernelDelayThread(4000000);
         sceKernelExitGame();
         return 0;
     }
+    free(ram_probe);
 
     LoadedMap map;
     memset(&map, 0, sizeof(map));
@@ -227,4 +229,3 @@ int main(void) {
     sceKernelExitGame();
     return 0;
 }
-
