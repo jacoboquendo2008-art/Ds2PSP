@@ -22,11 +22,21 @@ static unsigned int __attribute__((aligned(16))) dlist[262144];
 static int exit_request = 0;
 
 typedef struct {
+    uint32_t color;
+    float x, y, z;
+} __attribute__((aligned(4))) ColorVert;
+
+static ColorVert __attribute__((aligned(16))) ref_tri[3] = {
+    { 0xFF0000FFu, -1.5f, 0.5f, 2.0f },
+    { 0xFF00FF00u,  1.5f, 0.5f, 2.0f },
+    { 0xFF00FFFFu,  0.0f, 3.0f, 2.0f }
+};
+
+typedef struct {
     uint8_t *raw;
+    long file_size;
     PmapHeader hdr;
     PmapVertex *verts;
-    PmapTrigger *triggers;
-    uint32_t *tex;
 } LoadedMap;
 
 static int exit_callback(int arg1, int arg2, void *common) {
@@ -46,11 +56,6 @@ static int callback_thread(SceSize args, void *argp) {
 static void setup_callbacks(void) {
     int thid = sceKernelCreateThread("update_thread", callback_thread, 0x11, 0xFA0, 0, 0);
     if (thid >= 0) sceKernelStartThread(thid, 0, 0);
-}
-
-static void free_map(LoadedMap *m) {
-    if (m->raw) free(m->raw);
-    memset(m, 0, sizeof(*m));
 }
 
 static int load_map(const char *path, LoadedMap *m) {
@@ -85,23 +90,21 @@ static int load_map(const char *path, LoadedMap *m) {
         return 0;
     }
 
-    free_map(m);
     m->raw = buf;
+    m->file_size = sz;
     m->hdr = hdr;
     m->verts = (PmapVertex *)(buf + hdr.vertex_offset);
-    m->triggers = (PmapTrigger *)(buf + hdr.trigger_offset);
-    m->tex = (uint32_t *)(buf + hdr.tex_offset);
     sceKernelDcacheWritebackInvalidateAll();
     return 1;
 }
 
 int main(void) {
     setup_callbacks();
+    pspDebugScreenInit();
 
     LoadedMap map;
     memset(&map, 0, sizeof(map));
     if (!load_map("assets/test_a.pmap", &map)) {
-        pspDebugScreenInit();
         pspDebugScreenPrintf("ERROR: Failed to load assets/test_a.pmap\n");
         sceKernelDelayThread(5000000);
         sceKernelExitGame();
@@ -130,7 +133,7 @@ int main(void) {
     sceGuEnable(GU_CLIP_PLANES);
     sceGuShadeModel(GU_SMOOTH);
     sceGuDisable(GU_CULL_FACE);
-    sceGuEnable(GU_TEXTURE_2D);
+    sceGuDisable(GU_TEXTURE_2D);
     sceGuDisable(GU_FOG);
     sceGuDisplay(GU_TRUE);
     sceGuFinish();
@@ -145,8 +148,8 @@ int main(void) {
 
         if (pad.Buttons & (PSP_CTRL_LTRIGGER | PSP_CTRL_SQUARE)) yaw += 0.04f;
         if (pad.Buttons & (PSP_CTRL_RTRIGGER | PSP_CTRL_CIRCLE)) yaw -= 0.04f;
-        if (pad.Buttons & PSP_CTRL_UP)   py += 0.25f;
-        if (pad.Buttons & PSP_CTRL_DOWN) py -= 0.25f;
+        if (pad.Buttons & PSP_CTRL_UP)   py += 0.30f;
+        if (pad.Buttons & PSP_CTRL_DOWN) py -= 0.30f;
 
         float ax = ((int)pad.Lx - 128) / 128.0f;
         float ay = ((int)pad.Ly - 128) / 128.0f;
@@ -155,7 +158,7 @@ int main(void) {
 
         float fx = -sinf(yaw), fz = -cosf(yaw);
         float rx =  cosf(yaw), rz = -sinf(yaw);
-        float speed = 0.25f;
+        float speed = 0.30f;
         px += (fx * (-ay) + rx * ax) * speed;
         pz += (fz * (-ay) + rz * ax) * speed;
 
@@ -178,14 +181,12 @@ int main(void) {
         sceGumMatrixMode(GU_MODEL);
         sceGumLoadIdentity();
 
-        sceGuTexMode(GU_PSM_8888, 0, 0, 0);
-        sceGuTexFlush();
-        sceGuTexImage(0, map.hdr.tex_width, map.hdr.tex_height,
-                      map.hdr.tex_width, map.tex);
-        sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
-        sceGuTexFilter(GU_NEAREST, GU_NEAREST);
-        sceGuTexWrap(GU_REPEAT, GU_REPEAT);
+        /* 1) Known-good RGB reference triangle at (0, 0.5..3.0, 2.0) */
+        sceGumDrawArray(GU_TRIANGLES,
+                        GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D,
+                        3, 0, ref_tri);
 
+        /* 2) Untextured shaded PMAP mesh in 3000-vertex batches */
         uint32_t total = map.hdr.vertex_count;
         uint32_t offset = 0;
         while (total > offset) {
@@ -199,11 +200,23 @@ int main(void) {
 
         sceGuFinish();
         sceGuSync(0, 0);
+
+        pspDebugScreenSetOffset((int)fbp0);
+        pspDebugScreenSetXY(0, 0);
+        pspDebugScreenPrintf("bytes=%ld verts=%u v0=(%.2f,%.2f,%.2f) cam=(%.1f,%.1f,%.1f)",
+                             map.file_size,
+                             (unsigned int)map.hdr.vertex_count,
+                             map.verts[0].x, map.verts[0].y, map.verts[0].z,
+                             px, py, pz);
+
         sceDisplayWaitVblankStart();
+        void *tmp = fbp0;
+        fbp0 = fbp1;
+        fbp1 = tmp;
         sceGuSwapBuffers();
     }
 
-    free_map(&map);
+    if (map.raw) free(map.raw);
     sceGuTerm();
     sceKernelExitGame();
     return 0;
