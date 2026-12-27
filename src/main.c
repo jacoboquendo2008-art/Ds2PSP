@@ -26,21 +26,30 @@ typedef struct {
     float x, y, z;
 } __attribute__((aligned(4))) ColorVert;
 
-static ColorVert __attribute__((aligned(16))) ref_tri[3] = {
-    { 0xFF0000FFu, -1.5f, 0.5f, 2.0f },
-    { 0xFF00FF00u,  1.5f, 0.5f, 2.0f },
-    { 0xFF00FFFFu,  0.0f, 3.0f, 2.0f }
+static ColorVert __attribute__((aligned(16))) player_box[36] = {
+    { 0xFF3355CCu, -0.22f, 0.00f,  0.16f }, { 0xFF3355CCu,  0.22f, 0.00f,  0.16f }, { 0xFF5588EEu,  0.22f, 1.10f,  0.16f },
+    { 0xFF3355CCu, -0.22f, 0.00f,  0.16f }, { 0xFF5588EEu,  0.22f, 1.10f,  0.16f }, { 0xFF5588EEu, -0.22f, 1.10f,  0.16f },
+    { 0xFF223388u,  0.22f, 0.00f, -0.16f }, { 0xFF223388u, -0.22f, 0.00f, -0.16f }, { 0xFF4466CCu, -0.22f, 1.10f, -0.16f },
+    { 0xFF223388u,  0.22f, 0.00f, -0.16f }, { 0xFF4466CCu, -0.22f, 1.10f, -0.16f }, { 0xFF4466CCu,  0.22f, 1.10f, -0.16f },
+    { 0xFF2840AAu, -0.22f, 0.00f, -0.16f }, { 0xFF2840AAu, -0.22f, 0.00f,  0.16f }, { 0xFF4470DDu, -0.22f, 1.10f,  0.16f },
+    { 0xFF2840AAu, -0.22f, 0.00f, -0.16f }, { 0xFF4470DDu, -0.22f, 1.10f,  0.16f }, { 0xFF4470DDu, -0.22f, 1.10f, -0.16f },
+    { 0xFF2840AAu,  0.22f, 0.00f,  0.16f }, { 0xFF2840AAu,  0.22f, 0.00f, -0.16f }, { 0xFF4470DDu,  0.22f, 1.10f, -0.16f },
+    { 0xFF2840AAu,  0.22f, 0.00f,  0.16f }, { 0xFF4470DDu,  0.22f, 1.10f, -0.16f }, { 0xFF4470DDu,  0.22f, 1.10f,  0.16f },
+    { 0xFFDDDDDDu, -0.22f, 1.10f,  0.16f }, { 0xFFDDDDDDu,  0.22f, 1.10f,  0.16f }, { 0xFFFFFFFFu,  0.22f, 1.10f, -0.16f },
+    { 0xFFDDDDDDu, -0.22f, 1.10f,  0.16f }, { 0xFFFFFFFFu,  0.22f, 1.10f, -0.16f }, { 0xFFFFFFFFu, -0.22f, 1.10f, -0.16f },
+    { 0xFF111122u, -0.22f, 0.00f, -0.16f }, { 0xFF111122u,  0.22f, 0.00f, -0.16f }, { 0xFF111122u,  0.22f, 0.00f,  0.16f },
+    { 0xFF111122u, -0.22f, 0.00f, -0.16f }, { 0xFF111122u,  0.22f, 0.00f,  0.16f }, { 0xFF111122u, -0.22f, 0.00f,  0.16f }
 };
 
 typedef struct {
     uint8_t *raw;
-    long file_size;
     PmapHeader hdr;
     PmapVertex *verts;
+    float *col_tris;
 } LoadedMap;
 
-static int exit_callback(int arg1, int arg2, void *common) {
-    (void)arg1; (void)arg2; (void)common;
+static int exit_callback(int a, int b, void *c) {
+    (void)a; (void)b; (void)c;
     exit_request = 1;
     return 0;
 }
@@ -61,47 +70,55 @@ static void setup_callbacks(void) {
 static int load_map(const char *path, LoadedMap *m) {
     FILE *fp = fopen(path, "rb");
     if (!fp) return 0;
-
     fseek(fp, 0, SEEK_END);
     long sz = ftell(fp);
     fseek(fp, 0, SEEK_SET);
-    if ((long)sizeof(PmapHeader) >= sz) {
-        fclose(fp);
-        return 0;
-    }
-
+    if ((long)sizeof(PmapHeader) >= sz) { fclose(fp); return 0; }
     uint8_t *buf = (uint8_t *)memalign(16, (size_t)sz);
-    if (!buf) {
-        fclose(fp);
-        return 0;
-    }
-
+    if (!buf) { fclose(fp); return 0; }
     size_t got = fread(buf, 1, (size_t)sz, fp);
     fclose(fp);
-    if (got != (size_t)sz) {
-        free(buf);
-        return 0;
-    }
-
+    if (got != (size_t)sz) { free(buf); return 0; }
     PmapHeader hdr;
     memcpy(&hdr, buf, sizeof(hdr));
-    if (hdr.magic != PMAP_MAGIC || hdr.version != PMAP_VERSION) {
-        free(buf);
-        return 0;
-    }
-
+    if (hdr.magic != PMAP_MAGIC || hdr.version != PMAP_VERSION) { free(buf); return 0; }
     m->raw = buf;
-    m->file_size = sz;
     m->hdr = hdr;
     m->verts = (PmapVertex *)(buf + hdr.vertex_offset);
+    m->col_tris = (float *)(buf + hdr.col_offset);
     sceKernelDcacheWritebackInvalidateAll();
     return 1;
+}
+
+static int sample_floor_y(const LoadedMap *m, float x, float z, float ref_y, float step_up, float *out_y) {
+    int found = 0;
+    float best_y = -1e9f;
+    float max_y = ref_y + step_up;
+    for (uint32_t i = 0; i != m->hdr.col_tri_count; i++) {
+        const float *t = m->col_tris + i * 9;
+        float x0 = t[0], y0 = t[1], z0 = t[2];
+        float x1 = t[3], y1 = t[4], z1 = t[5];
+        float x2 = t[6], y2 = t[7], z2 = t[8];
+        float denom = (z1 - z2) * (x0 - x2) + (x2 - x1) * (z0 - z2);
+        if (0.00001f > fabsf(denom)) continue;
+        float a = ((z1 - z2) * (x - x2) + (x2 - x1) * (z - z2)) / denom;
+        float b = ((z2 - z0) * (x - x2) + (x0 - x2) * (z - z2)) / denom;
+        float c = 1.0f - a - b;
+        if (a >= -0.02f && b >= -0.02f && c >= -0.02f) {
+            float hy = a * y0 + b * y1 + c * y2;
+            if (max_y >= hy && hy > best_y) {
+                best_y = hy;
+                found = 1;
+            }
+        }
+    }
+    if (found) *out_y = best_y;
+    return found;
 }
 
 int main(void) {
     setup_callbacks();
     pspDebugScreenInit();
-
     LoadedMap map;
     memset(&map, 0, sizeof(map));
     if (!load_map("assets/test_a.pmap", &map)) {
@@ -110,14 +127,11 @@ int main(void) {
         sceKernelExitGame();
         return 0;
     }
-
     sceCtrlSetSamplingCycle(0);
     sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
-
     void *fbp0 = guGetStaticVramBuffer(BUF_WIDTH, SCR_HEIGHT, GU_PSM_8888);
     void *fbp1 = guGetStaticVramBuffer(BUF_WIDTH, SCR_HEIGHT, GU_PSM_8888);
     void *zbp  = guGetStaticVramBuffer(BUF_WIDTH, SCR_HEIGHT, GU_PSM_4444);
-
     sceGuInit();
     sceGuStart(GU_DIRECT, dlist);
     sceGuDrawBuffer(GU_PSM_8888, fbp0, BUF_WIDTH);
@@ -139,74 +153,93 @@ int main(void) {
     sceGuFinish();
     sceGuSync(0, 0);
 
-    float px = 0.0f, py = 2.0f, pz = 8.0f, yaw = 0.0f;
-    SceCtrlData pad;
+    float px = 0.0f, py = 2.0f, pz = -20.0f, vy = 0.0f, yaw = 0.0f;
+    if (map.hdr.col_tri_count > 0) {
+        const float *t = map.col_tris;
+        px = (t[0] + t[3] + t[6]) / 3.0f;
+        py = (t[1] + t[4] + t[7]) / 3.0f + 0.05f;
+        pz = (t[2] + t[5] + t[8]) / 3.0f;
+    }
 
+    int walk_mode = 1;
+    unsigned int prev_buttons = 0;
+    SceCtrlData pad;
     while (!exit_request) {
         sceCtrlPeekBufferPositive(&pad, 1);
         if (pad.Buttons & PSP_CTRL_START) break;
-
-        if (pad.Buttons & (PSP_CTRL_LTRIGGER | PSP_CTRL_SQUARE)) yaw += 0.04f;
-        if (pad.Buttons & (PSP_CTRL_RTRIGGER | PSP_CTRL_CIRCLE)) yaw -= 0.04f;
-        if (pad.Buttons & PSP_CTRL_UP)   py += 0.30f;
-        if (pad.Buttons & PSP_CTRL_DOWN) py -= 0.30f;
-
+        if ((pad.Buttons & PSP_CTRL_SELECT) && !(prev_buttons & PSP_CTRL_SELECT)) {
+            walk_mode = !walk_mode;
+            vy = 0.0f;
+        }
+        prev_buttons = pad.Buttons;
+        if (pad.Buttons & (PSP_CTRL_LTRIGGER | PSP_CTRL_SQUARE)) yaw += 0.045f;
+        if (pad.Buttons & (PSP_CTRL_RTRIGGER | PSP_CTRL_CIRCLE)) yaw -= 0.045f;
         float ax = ((int)pad.Lx - 128) / 128.0f;
         float ay = ((int)pad.Ly - 128) / 128.0f;
         if (0.15f > fabsf(ax)) ax = 0.0f;
         if (0.15f > fabsf(ay)) ay = 0.0f;
+        float fx = -sinf(yaw), fz = -cosf(yaw), rx = cosf(yaw), rz = -sinf(yaw);
+        float move_speed = walk_mode ? 0.14f : 0.30f;
+        float nx = px + (fx * (-ay) + rx * ax) * move_speed;
+        float nz = pz + (fz * (-ay) + rz * ax) * move_speed;
+        if (walk_mode) {
+            float floor_y = 0.0f;
+            if (sample_floor_y(&map, nx, nz, py, 0.85f, &floor_y)) {
+                px = nx;
+                pz = nz;
+                if (py - floor_y > 0.12f) {
+                    vy -= 0.018f;
+                    py += vy;
+                    if (floor_y > py) { py = floor_y; vy = 0.0f; }
+                } else {
+                    py = floor_y;
+                    vy = 0.0f;
+                }
+            }
+        } else {
+            px = nx;
+            pz = nz;
+            if (pad.Buttons & PSP_CTRL_UP) py += 0.25f;
+            if (pad.Buttons & PSP_CTRL_DOWN) py -= 0.25f;
+        }
 
-        float fx = -sinf(yaw), fz = -cosf(yaw);
-        float rx =  cosf(yaw), rz = -sinf(yaw);
-        float speed = 0.30f;
-        px += (fx * (-ay) + rx * ax) * speed;
-        pz += (fz * (-ay) + rz * ax) * speed;
-
+        float cam_x = px - fx * 3.2f, cam_y = py + 2.0f, cam_z = pz - fz * 3.2f;
         sceGuStart(GU_DIRECT, dlist);
         sceGuClearColor(0xFF8C623E);
         sceGuClearDepth(0);
         sceGuClear(GU_COLOR_BUFFER_BIT | GU_DEPTH_BUFFER_BIT);
-
         sceGumMatrixMode(GU_PROJECTION);
         sceGumLoadIdentity();
         sceGumPerspective(65.0f, 16.0f / 9.0f, 0.2f, 250.0f);
-
         sceGumMatrixMode(GU_VIEW);
         sceGumLoadIdentity();
-        ScePspFVector3 eye = { px, py, pz };
-        ScePspFVector3 at  = { px + fx, py, pz + fz };
+        ScePspFVector3 eye = { cam_x, cam_y, cam_z };
+        ScePspFVector3 at  = { px, py + 0.9f, pz };
         ScePspFVector3 up  = { 0.0f, 1.0f, 0.0f };
         sceGumLookAt(&eye, &at, &up);
-
         sceGumMatrixMode(GU_MODEL);
         sceGumLoadIdentity();
 
-        /* 1) Known-good RGB reference triangle at (0, 0.5..3.0, 2.0) */
-        sceGumDrawArray(GU_TRIANGLES,
-                        GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D,
-                        3, 0, ref_tri);
-
-        /* 2) Untextured shaded PMAP mesh in 3000-vertex batches */
-        uint32_t total = map.hdr.vertex_count;
-        uint32_t offset = 0;
+        uint32_t total = map.hdr.vertex_count, offset = 0;
         while (total > offset) {
             uint32_t rem = total - offset;
             uint32_t batch = (rem > 3000u) ? 3000u : rem;
-            sceGumDrawArray(GU_TRIANGLES,
-                            GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D,
-                            (int)batch, 0, map.verts + offset);
+            sceGumDrawArray(GU_TRIANGLES, GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, (int)batch, 0, map.verts + offset);
             offset += batch;
         }
 
+        ScePspFVector3 ppos = { px, py, pz };
+        sceGumTranslate(&ppos);
+        sceGumRotateY(yaw);
+        sceGumDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 36, 0, player_box);
         sceGuFinish();
         sceGuSync(0, 0);
 
         pspDebugScreenSetOffset((int)fbp0);
         pspDebugScreenSetXY(0, 0);
-        pspDebugScreenPrintf("bytes=%ld verts=%u v0=(%.2f,%.2f,%.2f) cam=(%.1f,%.1f,%.1f)",
-                             map.file_size,
-                             (unsigned int)map.hdr.vertex_count,
-                             map.verts[0].x, map.verts[0].y, map.verts[0].z,
+        pspDebugScreenPrintf("%s | floor_tris=%u | pos=(%.1f,%.1f,%.1f) | SELECT=fly",
+                             walk_mode ? "WALK" : "FLY ",
+                             (unsigned int)map.hdr.col_tri_count,
                              px, py, pz);
 
         sceDisplayWaitVblankStart();
