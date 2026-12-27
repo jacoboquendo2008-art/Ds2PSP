@@ -60,7 +60,7 @@ static int load_map(const char *path, LoadedMap *m) {
     fseek(fp, 0, SEEK_END);
     long sz = ftell(fp);
     fseek(fp, 0, SEEK_SET);
-    if (sz < (long)sizeof(PmapHeader)) {
+    if (sz <= (long)sizeof(PmapHeader)) {
         fclose(fp);
         return 0;
     }
@@ -150,10 +150,11 @@ int main(void) {
 
         float ax = ((int)pad.Lx - 128) / 128.0f;
         float ay = ((int)pad.Ly - 128) / 128.0f;
-        if (fabsf(ax)  3000) batch = 3000;
+        if (fabsf(ax) = 3000) batch = 3000;
             sceGumDrawArray(GU_TRIANGLES,
                             GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D,
                             (int)batch, 0, map.verts + offset);
+            offset += batch;
         }
 
         sceGuFinish();
