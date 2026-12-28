@@ -5,8 +5,17 @@
 #include <pspgu.h>
 #include <pspaudio.h>
 #include <malloc.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+
+typedef struct {
+    float u, v;
+    uint32_t color;
+    float x, y, z;
+} __attribute__((aligned(4))) CutsceneVert;
+
+static unsigned int __attribute__((aligned(16))) g_cs_dlist[1024];
 
 static void play_prologue_cutscene(void **fbp0, void **fbp1) {
     FILE *vf = fopen("assets/prologue.pmv", "rb");
@@ -43,14 +52,14 @@ static void play_prologue_cutscene(void **fbp0, void **fbp1) {
     int vblanks_per_frame = (int)(60u / fps);
     if (vblanks_per_frame < 1) vblanks_per_frame = 1;
 
-    for (uint32_t i = 0; i < fcnt && !exit_request; i++) {
+    for (uint32_t i = 0; i < fcnt; i++) {
         if (fread(rowbuf, 1, (size_t)fw * (size_t)fh * 4u, vf) != (size_t)fw * (size_t)fh * 4u) break;
         for (uint32_t y = 0; y < fh; y++) {
             memcpy(tex + (size_t)y * 256u * 4u, rowbuf + (size_t)y * (size_t)fw * 4u, (size_t)fw * 4u);
         }
         sceKernelDcacheWritebackInvalidateAll();
 
-        sceGuStart(GU_DIRECT, dlist);
+        sceGuStart(GU_DIRECT, g_cs_dlist);
         sceGuClearColor(0xFF000000u);
         sceGuClear(GU_COLOR_BUFFER_BIT);
         sceGuDisable(GU_DEPTH_TEST);
@@ -63,7 +72,10 @@ static void play_prologue_cutscene(void **fbp0, void **fbp1) {
         sceGuTexWrap(GU_CLAMP, GU_CLAMP);
         sceGuTexFlush();
         sceGuTexImage(0, 256, 256, 256, tex);
-        draw_ui_quad(0.0f, 0.0f, 480.0f, 272.0f, (float)fw, (float)fh, 0xFFFFFFFFu);
+        CutsceneVert *q = (CutsceneVert *)sceGuGetMemory(2 * sizeof(CutsceneVert));
+        q[0].u = 0.0f;      q[0].v = 0.0f;      q[0].color = 0xFFFFFFFFu; q[0].x = 0.0f;   q[0].y = 0.0f;   q[0].z = 0.0f;
+        q[1].u = (float)fw; q[1].v = (float)fh; q[1].color = 0xFFFFFFFFu; q[1].x = 480.0f; q[1].y = 272.0f; q[1].z = 0.0f;
+        sceGuDrawArray(GU_SPRITES, GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D, 2, 0, q);
         sceGuEnable(GU_DEPTH_TEST);
         sceGuFinish();
         sceGuSync(0, 0);
