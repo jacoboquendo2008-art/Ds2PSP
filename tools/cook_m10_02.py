@@ -88,7 +88,7 @@ def cook(zone_dir: str, tex_dir: str, out_path: str, total_budget: int = 14000, 
     dds_files = []
     for p in sorted(glob.glob(os.path.join(tex_dir, "**", "*.dds"), recursive=True)):
         low = os.path.basename(p).lower()
-        if not low.endswith("_d.dds"):
+        if low.endswith(("_n.dds", "_s.dds", "_r.dds", "_m.dds")):
             continue
         try:
             arr = np.asarray(Image.open(p).convert("RGB").resize((32, 32)), dtype=np.float32)
@@ -187,7 +187,7 @@ def cook(zone_dir: str, tex_dir: str, out_path: str, total_budget: int = 14000, 
                 if len(sf) > 0:
                     d2 = np.sum((sv[:, None, :] - qpos[None, :, :]) ** 2, axis=2)
                     nn = np.argmin(d2, axis=1)
-                    tv, tuv = sv[sf], uv[nn][sf]
+                    tv, tuv = sv[sf][:target], uv[nn][sf][:target]
                 else:
                     tv, tuv = qpos[faces[:target]], uv[faces[:target]]
             else:
