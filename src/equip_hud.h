@@ -17,16 +17,19 @@ static int g_equip_open = 0;
 static unsigned int g_hud_prev_buttons = 0;
 static int g_hud_tried = 0;
 static int g_smenu_tried = 0;
+static int g_wicon_tried = 0;
+static int g_cfg_synced = 0;
 static uint8_t *g_hud_tex = NULL;
 static uint8_t *g_smenu_tex = NULL;
+static uint8_t *g_wicon_tex = NULL;
 
-static uint8_t *hud_load_bin(const char *path, uint32_t magic) {
+static uint8_t *hud_load_sheet(const char *path, uint32_t magic, uint32_t w, uint32_t h) {
     FILE *fp = fopen(path, "rb");
     if (!fp) return NULL;
     uint32_t hdr[4];
     uint8_t *buf = NULL;
-    if (fread(hdr, 4, 4, fp) == 4 && hdr[0] == magic && hdr[1] == 1u && hdr[2] == 512u && hdr[3] == 256u) {
-        size_t bytes = 512u * 256u * 4u;
+    if (fread(hdr, 4, 4, fp) == 4 && hdr[0] == magic && hdr[1] == 1u && hdr[2] == w && hdr[3] == h) {
+        size_t bytes = (size_t)w * (size_t)h * 4u;
         buf = (uint8_t *)memalign(16, bytes);
         if (buf && fread(buf, 1, bytes, fp) == bytes) {
             sceKernelDcacheWritebackInvalidateAll();
@@ -49,11 +52,26 @@ static void hud_blit_quad(float u0, float v0, float u1, float v1, float x, float
 static void draw_ds2_hud(unsigned int buttons) {
     if (!g_hud_tried) {
         g_hud_tried = 1;
-        g_hud_tex = hud_load_bin("assets/hud_ui.bin", 0x44554850u);
+        g_hud_tex = hud_load_sheet("assets/hud_ui.bin", 0x44554850u, 512u, 256u);
     }
     if (!g_smenu_tried) {
         g_smenu_tried = 1;
-        g_smenu_tex = hud_load_bin("assets/start_menu.bin", 0x4D535444u);
+        g_smenu_tex = hud_load_sheet("assets/start_menu.bin", 0x4D535444u, 512u, 256u);
+    }
+    if (!g_wicon_tried) {
+        g_wicon_tried = 1;
+        g_wicon_tex = hud_load_sheet("assets/weapon_icons.bin", 0x4E434957u, 512u, 64u);
+    }
+    if (!g_cfg_synced) {
+        FILE *cf = fopen("assets/character.cfg", "rb");
+        if (cf) {
+            int cfg[2] = { 0, 0 };
+            if (fread(cfg, sizeof(int), 2, cf) == 2 && cfg[0] >= 0) {
+                g_rh_slot = cfg[0] % 6;
+            }
+            fclose(cf);
+            g_cfg_synced = 1;
+        }
     }
 
     unsigned int pressed = buttons & ~g_hud_prev_buttons;
@@ -85,15 +103,21 @@ static void draw_ds2_hud(unsigned int buttons) {
         hud_blit_quad(0.0f, 0.0f, 256.0f, 128.0f, 10.0f, 8.0f, 142.0f, 24.0f, 0xEEFFFFFFu);
         hud_blit_quad(0.0f, 128.0f, 256.0f, 256.0f, 34.0f, 194.0f, 22.0f, 24.0f, 0xEEFFFFFFu);
         hud_blit_quad(0.0f, 128.0f, 256.0f, 256.0f, 10.0f, 218.0f, 22.0f, 24.0f, 0xEEFFFFFFu);
-        hud_blit_quad(0.0f, 128.0f, 256.0f, 256.0f, 58.0f, 218.0f, 22.0f, 24.0f, g_rh_slot ? 0xFFFFE0A0u : 0xEEFFFFFFu);
+        hud_blit_quad(0.0f, 128.0f, 256.0f, 256.0f, 58.0f, 218.0f, 22.0f, 24.0f, 0xEEFFFFFFu);
         hud_blit_quad(0.0f, 128.0f, 256.0f, 256.0f, 34.0f, 242.0f, 22.0f, 24.0f, 0xEEFFFFFFu);
         hud_blit_quad(256.0f, 0.0f, 512.0f, 128.0f, 404.0f, 236.0f, 64.0f, 26.0f, 0xEEFFFFFFu);
+    }
+
+    if (g_wicon_tex) {
+        float u0 = (float)(g_rh_slot % 6) * 64.0f;
+        sceGuTexFlush();
+        sceGuTexImage(0, 512, 64, 512, g_wicon_tex);
+        hud_blit_quad(u0, 0.0f, u0 + 64.0f, 64.0f, 60.0f, 221.0f, 18.0f, 18.0f, 0xFFFFFFFFu);
     }
 
     if (g_equip_open && g_smenu_tex) {
         sceGuTexFlush();
         sceGuTexImage(0, 512, 256, 512, g_smenu_tex);
-        /* Original DS2 Start/Esc menu window (dialog_BG) + icon strip (In-game_01 & In-game_02) + cursor */
         hud_blit_quad(0.0f, 128.0f, 256.0f, 256.0f, 86.0f, 48.0f, 308.0f, 76.0f, 0xE8FFFFFFu);
         hud_blit_quad(0.0f, 0.0f, 256.0f, 128.0f, 96.0f, 56.0f, 288.0f, 32.0f, 0xFFFFFFFFu);
         hud_blit_quad(256.0f, 0.0f, 512.0f, 128.0f, 96.0f, 88.0f, 288.0f, 28.0f, 0xF0FFFFFFu);
