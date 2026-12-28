@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "pmap_format.h"
+#include "map_swap.h"
 #include "title_audio.h"
 
 PSP_MODULE_INFO("DS2PSP_POC", 0, 1, 0);
@@ -421,8 +422,10 @@ int main(void) {
     pspDebugScreenInit();
     LoadedMap map;
     memset(&map, 0, sizeof(map));
-    if (!load_map("assets/test_a.pmap", &map)) {
-        pspDebugScreenPrintf("ERROR: Failed to load PMAP v2 assets/test_a.pmap\n");
+    unload_pmap_raw((void **)&map.raw, &map, sizeof(map));
+    const char *start_map = "assets/m10_02.pmap";
+    if (!load_map(start_map, &map)) {
+        pspDebugScreenPrintf("ERROR: Failed to load PMAP v2 %s\n", start_map);
         sceKernelDelayThread(5000000);
         sceKernelExitGame();
         return 0;
@@ -465,6 +468,7 @@ int main(void) {
     free_title_pack();
     float spawn_x = 0.0f, spawn_y = 2.0f, spawn_z = -20.0f;
     pick_best_spawn(&map, &spawn_x, &spawn_y, &spawn_z);
+    spawn_x = 119.93f; spawn_y = -6.50f; spawn_z = -83.66f;
     float px = spawn_x, py = spawn_y, pz = spawn_z, vy = 0.0f, cam_yaw = 0.0f, player_yaw = cam_yaw;
     size_t tex_stride = (size_t)map.hdr.tex_size * (size_t)map.hdr.tex_size * 4u;
 
