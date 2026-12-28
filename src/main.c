@@ -188,6 +188,129 @@ static void pick_best_spawn(const LoadedMap *m, float *sx, float *sy, float *sz)
     }
 }
 
+typedef struct {
+    float u, v;
+    uint32_t color;
+    float x, y, z;
+} __attribute__((aligned(4))) UiVert;
+
+static uint8_t *title_bg = NULL;
+static uint8_t *title_logo = NULL;
+static uint32_t title_logo_w = 400;
+static uint32_t title_logo_h = 52;
+
+static void load_title_pack(const char *path) {
+    FILE *fp = fopen(path, "rb");
+    if (!fp) return;
+    uint32_t hdr[8];
+    if (fread(hdr, 4, 8, fp) == 8 && hdr[0] == 0x4C545450u && hdr[1] == 1u) {
+        size_t bg_bytes = (size_t)hdr[2] * (size_t)hdr[3] * 4u;
+        size_t lg_bytes = (size_t)hdr[4] * (size_t)hdr[5] * 4u;
+        uint8_t *bg = (uint8_t *)memalign(16, bg_bytes);
+        uint8_t *lg = (uint8_t *)memalign(16, lg_bytes);
+        if (bg && lg && fread(bg, 1, bg_bytes, fp) == bg_bytes && fread(lg, 1, lg_bytes, fp) == lg_bytes) {
+            title_bg = bg;
+            title_logo = lg;
+            title_logo_w = hdr[6];
+            title_logo_h = hdr[7];
+            sceKernelDcacheWritebackInvalidateAll();
+        } else {
+            if (bg) free(bg);
+            if (lg) free(lg);
+        }
+    }
+    fclose(fp);
+}
+
+static void free_title_pack(void) {
+    if (title_bg) { free(title_bg); title_bg = NULL; }
+    if (title_logo) { free(title_logo); title_logo = NULL; }
+}
+
+static void draw_ui_quad(float x, float y, float w, float h, float u1, float v1, uint32_t col) {
+    UiVert *q = (UiVert *)sceGuGetMemory(2 * sizeof(UiVert));
+    q[0].u = 0.0f; q[0].v = 0.0f; q[0].color = col; q[0].x = x;     q[0].y = y;     q[0].z = 0.0f;
+    q[1].u = u1;   q[1].v = v1;   q[1].color = col; q[1].x = x + w; q[1].y = y + h; q[1].z = 0.0f;
+    sceGuDrawArray(GU_SPRITES, GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D, 2, 0, q);
+}
+
+static int run_title_screen(void **fbp0, void **fbp1, int has_save) {
+    int stage = 0;
+    int sel = has_save ? 0 : 1;
+    unsigned int prev = 0;
+    unsigned int tick = 0;
+    SceCtrlData pad;
+    while (!exit_request) {
+        sceCtrlPeekBufferPositive(&pad, 1);
+        unsigned int pressed = pad.Buttons & ~prev;
+        prev = pad.Buttons;
+        if (stage == 0) {
+            if (pressed & (PSP_CTRL_START | PSP_CTRL_CROSS)) stage = 1;
+        } else {
+            if (pressed & (PSP_CTRL_UP | PSP_CTRL_DOWN)) {
+                if (has_save) sel = !sel;
+            }
+            if (pressed & PSP_CTRL_CIRCLE) stage = 0;
+            if (pressed & (PSP_CTRL_CROSS | PSP_CTRL_START)) return sel;
+        }
+
+        sceGuStart(GU_DIRECT, dlist);
+        sceGuClearColor(0xFF000000u);
+        sceGuClear(GU_COLOR_BUFFER_BIT);
+        sceGuDisable(GU_DEPTH_TEST);
+        sceGuDisable(GU_FOG);
+        sceGuEnable(GU_BLEND);
+        sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
+        sceGuEnable(GU_TEXTURE_2D);
+        sceGuTexMode(GU_PSM_8888, 0, 0, 0);
+        sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
+        sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+        sceGuTexWrap(GU_CLAMP, GU_CLAMP);
+
+        if (title_bg) {
+            sceGuTexFlush();
+            sceGuTexImage(0, 512, 512, 512, title_bg);
+            draw_ui_quad(0.0f, 0.0f, 480.0f, 272.0f, 480.0f / 512.0f, 272.0f / 512.0f, 0xFFBBBBBBu);
+        }
+        if (title_logo) {
+            unsigned int pulse = (unsigned int)(215.0f + 40.0f * sinf((float)tick * 0.06f));
+            uint32_t lcol = (pulse << 24) | 0x00FFFFFFu;
+            float lx = (480.0f - (float)title_logo_w) * 0.5f;
+            float ly = 68.0f;
+            sceGuTexFlush();
+            sceGuTexImage(0, 512, 64, 512, title_logo);
+            draw_ui_quad(lx, ly, (float)title_logo_w, (float)title_logo_h, (float)title_logo_w / 512.0f, (float)title_logo_h / 64.0f, lcol);
+        }
+
+        sceGuDisable(GU_BLEND);
+        sceGuEnable(GU_DEPTH_TEST);
+        sceGuEnable(GU_FOG);
+        sceGuFinish();
+        sceGuSync(0, 0);
+
+        pspDebugScreenSetOffset((int)(*fbp0));
+        if (stage == 0) {
+            pspDebugScreenSetXY(24, 24);
+            pspDebugScreenPrintf("PRESS START BUTTON");
+        } else {
+            pspDebugScreenSetXY(27, 23);
+            pspDebugScreenPrintf("%s CONTINUE%s", (sel == 0 && has_save) ? "> " : "  ", has_save ? "" : " (no save)");
+            pspDebugScreenSetXY(27, 25);
+            pspDebugScreenPrintf("%s NEW GAME", (sel == 1) ? "> " : "  ");
+        }
+        pspDebugScreenSetXY(1, 32);
+        pspDebugScreenPrintf("Offline Mode");
+
+        sceDisplayWaitVblankStart();
+        void *tmp = *fbp0;
+        *fbp0 = *fbp1;
+        *fbp1 = tmp;
+        sceGuSwapBuffers();
+        tick++;
+    }
+    return 1;
+}
+
 int main(void) {
     setup_callbacks();
     pspDebugScreenInit();
@@ -227,6 +350,11 @@ int main(void) {
     sceGuFinish();
     sceGuSync(0, 0);
 
+        int has_save = 0;
+    { FILE *sf = fopen("assets/spawn.cfg", "rb"); if (sf) { has_save = 1; fclose(sf); } }
+    load_title_pack("assets/title.pttl");
+    int menu_choice = run_title_screen(&fbp0, &fbp1, has_save);
+    free_title_pack();
     float spawn_x = 0.0f, spawn_y = 2.0f, spawn_z = -20.0f;
     pick_best_spawn(&map, &spawn_x, &spawn_y, &spawn_z);
     float px = spawn_x, py = spawn_y, pz = spawn_z, vy = 0.0f, cam_yaw = 0.0f, player_yaw = cam_yaw;
