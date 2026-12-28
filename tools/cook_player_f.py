@@ -19,7 +19,7 @@ def index_diffuse_dds(root: str):
     out = {}
     for p in glob.glob(os.path.join(root, "**", "*.dds"), recursive=True):
         low = os.path.basename(p).lower()
-        if low.endswith(("_n.dds", "_s.dds", "_r.dds", "_m.dds")):
+        if not low.endswith("_d.dds"):
             continue
         out[os.path.splitext(low)[0]] = p
     return out
