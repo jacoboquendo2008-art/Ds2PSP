@@ -181,9 +181,22 @@ def main():
     q = (tris - center) * scale + offset
     mean_pos = float(np.mean(q[:, :, 0]))
     mean_ren = float(np.mean(render_xs))
-    if abs(mean_pos) > 0.5 and (mean_pos * mean_ren) < 0.0:
-        q[:, :, 0] = -q[:, :, 0]
-        print("Matched negated X sign to test_a.pmap")
+    # Match cook_ds2_zone.py exact X negation, then fine-align Y inside core playable bounds
+    q[:, :, 0] = -q[:, :, 0]
+    v_all = np.array(
+        [struct.unpack_from("<fff", verts_aligned, i * 24 + 12) for i in range(0, v_cnt, max(1, v_cnt // 4000))],
+        dtype=np.float64,
+    )
+    core = np.all(np.abs(v_all[:, [0, 2]]) < 240.0, axis=1)
+    if np.any(core):
+        v_core = v_all[core]
+        c_pts = q.reshape(-1, 3)
+        dy = float(np.median(v_core[:, 1]) - np.median(c_pts[:, 1]))
+        if 0.05 < abs(dy) < 25.0:
+            q[:, :, 1] += dy
+            print(f"Aligned OG Havok collision to loaded models (X=-X, dy={dy:+.2f})")
+        else:
+            print("Aligned OG Havok collision to loaded models (X=-X, dy=0.00)")
 
     cbuf = bytearray()
     col_count = 0

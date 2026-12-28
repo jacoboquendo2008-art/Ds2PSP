@@ -9,7 +9,7 @@ from PIL import Image
 from soulstruct.flver.core import FLVER
 
 PMAP_MAGIC = 0x50414D50
-PMAP_VERSION = 1
+PMAP_VERSION = 2
 
 def align16(data: bytes) -> bytes:
     rem = len(data) % 16
@@ -87,7 +87,7 @@ def index_diffuse_dds(tex_root: str):
     found = {}
     for path in glob.glob(os.path.join(tex_root, "**", "*.dds"), recursive=True):
         low = os.path.basename(path).lower()
-        if low.endswith(("_n.dds", "_s.dds", "_r.dds", "_m.dds")):
+        if not low.endswith("_d.dds"):
             continue
         stem = os.path.splitext(low)[0]
         if stem not in found:
@@ -114,11 +114,16 @@ def load_flver_submeshes(flv_path: str, dds_map):
     subs = []
     for mesh in flver.meshes:
         verts = mesh.vertices
+        names = verts.dtype.names or ()
         pos = np.asarray(verts["position"], dtype=np.float64)
         if pos.ndim != 2 or pos.shape[1] < 3 or len(pos) == 0:
             continue
         pos = np.nan_to_num(pos[:, :3], nan=0.0, posinf=0.0, neginf=0.0)
-        if "uv_0" in (verts.dtype.names or ()):
+        if "normal" in names:
+            nrm = np.nan_to_num(np.asarray(verts["normal"], dtype=np.float64)[:, :3], nan=0.0, posinf=0.0, neginf=0.0)
+        else:
+            nrm = np.tile(np.array([[0.0, 1.0, 0.0]], dtype=np.float64), (len(pos), 1))
+        if "uv_0" in names:
             uvs = np.nan_to_num(np.asarray(verts["uv_0"], dtype=np.float64)[:, :2], nan=0.0, posinf=0.0, neginf=0.0)
         else:
             uvs = np.zeros((len(pos), 2), dtype=np.float64)
@@ -130,40 +135,23 @@ def load_flver_submeshes(flv_path: str, dds_map):
         if not faces:
             continue
         stem = pick_mesh_diffuse_stem(mesh, dds_map)
-        subs.append((stem, pos, uvs, np.asarray(faces, dtype=np.int32)))
+        subs.append((stem, pos, nrm, uvs, np.asarray(faces, dtype=np.int32)))
     return subs
 
-def simplify_with_uvs(verts: np.ndarray, uvs: np.ndarray, faces: np.ndarray, target_tris: int):
+def simplify_with_attrs(verts, nrms, uvs, faces, target_tris: int):
     if len(faces) <= target_tris:
-        return verts[faces], uvs[faces]
+        return verts[faces], nrms[faces], uvs[faces]
     simp = pyfqmr.Simplify()
     simp.setMesh(verts, faces)
-    simp.simplify_mesh(target_count=target_tris, aggressiveness=5, preserve_border=False, verbose=0)
+    simp.simplify_mesh(target_count=target_tris, aggressiveness=7, preserve_border=False, verbose=0)
     sv, sf, _ = simp.getMesh()
     if len(sf) == 0:
-        return verts[faces[:target_tris]], uvs[faces[:target_tris]]
+        return verts[faces[:target_tris]], nrms[faces[:target_tris]], uvs[faces[:target_tris]]
     d2 = np.sum((sv[:, None, :] - verts[None, :, :]) ** 2, axis=2)
     nearest = np.argmin(d2, axis=1)
-    su = uvs[nearest]
-    return sv[sf], su[sf]
+    return sv[sf], nrms[nearest][sf], uvs[nearest][sf]
 
-def build_atlas(top_stems, dds_map, tile: int = 64, grid: int = 4):
-    atlas = Image.new("RGBA", (tile * grid, tile * grid), (205, 190, 165, 255))
-    slot_map = {}
-    fallback = next(iter(dds_map.values()), None)
-    for idx, stem in enumerate(top_stems[: grid * grid]):
-        slot_map[stem] = idx
-        img_path = dds_map.get(stem, fallback)
-        if not img_path:
-            continue
-        try:
-            im = Image.open(img_path).convert("RGBA").resize((tile, tile), Image.Resampling.BILINEAR)
-            atlas.paste(im, ((idx % grid) * tile, (idx // grid) * tile))
-        except Exception:
-            pass
-    return tile * grid, atlas.tobytes(), slot_map
-
-def cook_zone(zone_dir: str, msb_name: str, tex_dir: str, out_path: str, total_budget: int = 24000):
+def cook_zone(zone_dir: str, msb_name: str, tex_dir: str, out_path: str, total_budget: int = 14000, tex_size: int = 256):
     msb_path = os.path.join(zone_dir, msb_name)
     _, parts = parse_msb2_models_and_parts(msb_path)
     flv_map = index_flv_files(zone_dir)
@@ -180,7 +168,7 @@ def cook_zone(zone_dir: str, msb_name: str, tex_dir: str, out_path: str, total_b
             raw_cache[key] = load_flver_submeshes(flv_map[key], dds_map)
         subs = raw_cache[key]
         w_total = 0.0
-        for stem, verts, _, faces in subs:
+        for stem, verts, _, _, faces in subs:
             tris = verts[faces]
             area = float(0.5 * np.sum(np.linalg.norm(np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0]), axis=1)))
             w = max(1.0, area * abs(tscale[0] * tscale[1]))
@@ -189,11 +177,25 @@ def cook_zone(zone_dir: str, msb_name: str, tex_dir: str, out_path: str, total_b
         part_weights.append(max(1.0, w_total))
 
     top_stems = [s for s, _ in sorted(stem_area.items(), key=lambda kv: kv[1], reverse=True)[:16]]
-    atlas_size, tex_bytes, slot_map = build_atlas(top_stems, dds_map, tile=64, grid=4)
-    print(f"Packed {len(slot_map)} matched diffuse textures into {atlas_size}x{atlas_size} atlas:", list(slot_map.keys())[:8])
+    if not top_stems:
+        top_stems = ["default"]
+    slot_map = {stem: i for i, stem in enumerate(top_stems)}
+
+    fallback = next(iter(dds_map.values()), None)
+    tex_blob = bytearray()
+    for stem in top_stems:
+        img_path = dds_map.get(stem, fallback)
+        if img_path:
+            try:
+                im = Image.open(img_path).convert("RGBA").resize((tex_size, tex_size), Image.Resampling.BILINEAR)
+                tex_blob += im.tobytes()
+                continue
+            except Exception:
+                pass
+        tex_blob += b"\xC8\xB8\x9E\xFF" * (tex_size * tex_size)
 
     weight_sum = sum(part_weights) or 1.0
-    world_items = []
+    grouped = {i: [] for i in range(len(top_stems))}
     for (key, tpos, trot, tscale), pw in zip(matched, part_weights):
         subs = raw_cache[key]
         if not subs:
@@ -203,43 +205,10 @@ def cook_zone(zone_dir: str, msb_name: str, tex_dir: str, out_path: str, total_b
         rot_m = euler_deg_matrix(*trot)
         sc = np.asarray(tscale, dtype=np.float64)
         tr = np.asarray(tpos, dtype=np.float64)
-        for stem, verts, uvs, faces in subs:
-            tris_v, tris_uv = simplify_with_uvs(verts, uvs, faces, sub_quota)
-            world_items.append((slot_map.get(stem, 0), (tris_v * sc) @ rot_m.T + tr, tris_uv))
+        for stem, verts, nrms, uvs, faces in subs:
+            tv, tn, tuv = simplify_with_attrs(verts, nrms, uvs, faces, sub_quota)
+            wv = (tv * sc) @ rot_m.T + tr
+            wn = tn @ rot_m.T
+            slot = slot_map.get(stem, 0)
+            grouped[slot].append((wv, wn, tuv))
 
-    all_tris = np.concatenate([it[1] for it in world_items], axis=0)
-    pts = all_tris.reshape(-1, 3)
-    lo = np.percentile(pts, 20, axis=0)
-    hi = np.percentile(pts, 80, axis=0)
-    center = 0.5 * (lo + hi)
-    span = float(max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2], 1.0))
-    scale = 188.1 / span
-
-    sun = np.array([0.55, 0.72, 0.42], dtype=np.float64)
-    sun /= np.linalg.norm(sun)
-    offset = np.array([0.0, 0.0, -24.0], dtype=np.float64)
-
-    vbuf = bytearray()
-    cbuf = bytearray()
-    col_count = 0
-    pad = 0.5 / atlas_size
-    cell = 1.0 / 4.0
-
-    for slot, tris_v, tris_uv in world_items:
-        gx, gy = slot % 4, slot // 4
-        for tri, uv_tri in zip(tris_v, tris_uv):
-            q = (tri - center) * scale + offset
-            q[:, 0] = -q[:, 0]
-            q[:, 0] = -q[:, 0]
-            n = np.cross(q[1] - q[0], q[2] - q[0])
-            nlen = float(np.linalg.norm(n))
-            if nlen < 1e-8:
-                continue
-            n_unit = n / nlen
-            shade = 0.24 + 0.76 * abs(float(np.dot(n_unit, sun)))
-            col = pack_abgr(shade, shade * 0.86, shade * 0.68)
-            for p, uv in zip(q, uv_tri):
-                fu = float(uv[0]) % 1.0
-                fv = (1.0 - float(uv[1])) % 1.0
-                au = gx * cell + pad + fu * (cell - 2.0 * pad)
-                av = gy * cell + pad + fv * (cell - 2.0 * pad)
