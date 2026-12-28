@@ -21,7 +21,7 @@ static void update_player_anim(PmapVertex *verts, uint32_t vert_count, const Sce
         if (fp) {
             uint32_t hdr[4];
             if (fread(hdr, 4, 4, fp) == 4 && hdr[0] == 0x4D4E4150u && hdr[1] == 1u &&
-                hdr[2] >= 16u && hdr[3] == vert_count) {
+                hdr[2] >= 16u && hdr[3] > 0u) {
                 size_t count = (size_t)hdr[2] * (size_t)hdr[3] * 3u;
                 float *buf = (float *)memalign(16, count * sizeof(float));
                 if (buf && fread(buf, sizeof(float), count, fp) == count) {
@@ -58,11 +58,12 @@ static void update_player_anim(PmapVertex *verts, uint32_t vert_count, const Sce
     }
     g_panm_tick++;
 
+    uint32_t n = (g_panm_verts < vert_count) ? g_panm_verts : vert_count;
     const float *src = g_panm_data + (size_t)frame * (size_t)g_panm_verts * 3u;
-    for (uint32_t i = 0; i < g_panm_verts; i++) {
+    for (uint32_t i = 0; i < n; i++) {
         verts[i].x = src[i * 3u + 0u];
         verts[i].y = src[i * 3u + 1u];
         verts[i].z = src[i * 3u + 2u];
     }
-    sceKernelDcacheWritebackRange(verts, (unsigned int)(vert_count * sizeof(PmapVertex)));
+    sceKernelDcacheWritebackRange(verts, (unsigned int)(n * sizeof(PmapVertex)));
 }
