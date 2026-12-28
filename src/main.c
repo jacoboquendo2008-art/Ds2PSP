@@ -570,6 +570,21 @@ int main(void) {
         ScePspFVector3 ppos = { px, py, pz };
         sceGumTranslate(&ppos);
         sceGumRotateY(player_yaw);
+        static int g_in_majula = 0;
+        if (!g_in_majula) {
+            float mdx = px - (-367.00f);
+            float mdz = pz - (166.78f);
+            if (mdx * mdx + mdz * mdz <= 144.0f) {
+                unload_pmap_raw((void **)&map.raw, &map, sizeof(map));
+                if (load_map("assets/m10_04.pmap", &map)) {
+                    g_in_majula = 1;
+                    px = -16.61f;
+                    py = -9.20f;
+                    pz = -91.80f;
+                    vy = 0.0f;
+                }
+            }
+        }
         static int g_hut_cc_done = 0;
         if (!g_hut_cc_done) {
             float hdx = px - (-55.22f);
