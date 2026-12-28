@@ -140,21 +140,27 @@ static int sample_floor_y(const LoadedMap *m, float x, float z, float ref_y, flo
     float best_y = -1e9f;
     float max_y = ref_y + step_up;
     uint32_t tri_count = m->hdr.vertex_count / 3u;
-    for (uint32_t i = 0; i != tri_count; i++) {
-        const PmapVertex *v0 = m->verts + i * 3u;
-        const PmapVertex *v1 = v0 + 1;
-        const PmapVertex *v2 = v0 + 2;
-        float x0 = v0->x, y0 = v0->y, z0 = v0->z;
-        float x1 = v1->x, y1 = v1->y, z1 = v1->z;
-        float x2 = v2->x, y2 = v2->y, z2 = v2->z;
+    const PmapVertex *v = m->verts;
+    for (uint32_t i = 0; i != tri_count; i++, v += 3) {
+        float x0 = v[0].x, x1 = v[1].x, x2 = v[2].x;
+        float minx = x0 < x1 ? (x0 < x2 ? x0 : x2) : (x1 < x2 ? x1 : x2);
+        if (x < minx - 0.1f) continue;
+        float maxx = x0 > x1 ? (x0 > x2 ? x0 : x2) : (x1 > x2 ? x1 : x2);
+        if (x > maxx + 0.1f) continue;
+        float z0 = v[0].z, z1 = v[1].z, z2 = v[2].z;
+        float minz = z0 < z1 ? (z0 < z2 ? z0 : z2) : (z1 < z2 ? z1 : z2);
+        if (z < minz - 0.1f) continue;
+        float maxz = z0 > z1 ? (z0 > z2 ? z0 : z2) : (z1 > z2 ? z1 : z2);
+        if (z > maxz + 0.1f) continue;
+        float y0 = v[0].y, y1 = v[1].y, y2 = v[2].y;
         float ux = x1 - x0, uy = y1 - y0, uz = z1 - z0;
         float vx = x2 - x0, vy = y2 - y0, vz = z2 - z0;
         float nx = uy * vz - uz * vy;
         float ny = uz * vx - ux * vz;
         float nz = ux * vy - uy * vx;
-        float nlen = sqrtf(nx * nx + ny * ny + nz * nz);
-        if (0.00001f > nlen) continue;
-        if (0.35f > fabsf(ny) / nlen) continue;
+        float n2 = nx * nx + ny * ny + nz * nz;
+        if (0.000001f > n2) continue;
+        if (0.1225f * n2 > ny * ny) continue;
         float denom = (z1 - z2) * (x0 - x2) + (x2 - x1) * (z0 - z2);
         if (0.00001f > fabsf(denom)) continue;
         float a = ((z1 - z2) * (x - x2) + (x2 - x1) * (z - z2)) / denom;
