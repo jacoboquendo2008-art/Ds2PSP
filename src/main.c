@@ -234,10 +234,184 @@ static void draw_ui_quad(float x, float y, float w, float h, float u1, float v1,
     sceGuDrawArray(GU_SPRITES, GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D, 2, 0, q);
 }
 
-static int g_cam_idx=0, g_inv_x=0, g_fog=1, g_fly=0;
-static void load_settings(const char *path){ FILE *fp=fopen(path,"rb"); int v[4]; if(fp){ if(fread(v,4,4,fp)==4){ g_cam_idx=(v[0]>=0&&v[0]<=2)?v[0]:0; g_inv_x=v[1]?1:0; g_fog=v[2]?1:0; g_fly=v[3]?1:0; } fclose(fp); } }
-static void save_settings(const char *path){ FILE *fp=fopen(path,"wb"); int v[4]={g_cam_idx,g_inv_x,g_fog,g_fly}; if(fp){ fwrite(v,4,4,fp); fclose(fp); } }
-static int run_title_screen(void **fbp0, void **fbp1, int has_save){ int st=0, sel=has_save?0:1, osel=0, cd=15; unsigned int tick=0; const char *cl[3]={"CLOSE 1.6m","MED 2.4m","FAR 3.2m"}; const char *it[4]={"CONTINUE","NEW GAME","SETTINGS","INFORMATION"}; SceCtrlData pad; sceCtrlPeekBufferPositive(&pad,1); unsigned int prev=pad.Buttons; while(!exit_request){ sceCtrlPeekBufferPositive(&pad,1); unsigned int pr=pad.Buttons&~prev; prev=pad.Buttons; if(cd>0){cd--;pr=0;} if(st==0){ if(pr&(PSP_CTRL_START|PSP_CTRL_CROSS)){st=1;cd=12;} } else if(st==1){ if(pr&PSP_CTRL_UP){sel=(sel+3)%4; if(sel==0&&!has_save)sel=3;} if(pr&PSP_CTRL_DOWN){sel=(sel+1)%4; if(sel==0&&!has_save)sel=1;} if(pr&PSP_CTRL_CIRCLE){st=0;cd=10;} if(pr&(PSP_CTRL_CROSS|PSP_CTRL_START)){ if(sel==0&&has_save)return 0; if(sel==1)return 1; if(sel==2){st=2;osel=0;cd=10;} if(sel==3){st=3;cd=10;} } } else if(st==2){ if(pr&PSP_CTRL_UP)osel=(osel+4)%5; if(pr&PSP_CTRL_DOWN)osel=(osel+1)%5; int d=(pr&PSP_CTRL_LEFT)?-1:((pr&(PSP_CTRL_RIGHT|PSP_CTRL_CROSS))?1:0); if(d){ if(osel==0)g_cam_idx=(g_cam_idx+d+3)%3; if(osel==1)g_inv_x=!g_inv_x; if(osel==2)g_fog=!g_fog; if(osel==3)g_fly=!g_fly; if(osel==4&&(pr&PSP_CTRL_CROSS)){save_settings("assets/settings.cfg");st=1;cd=10;} } if(pr&(PSP_CTRL_CIRCLE|PSP_CTRL_START)){save_settings("assets/settings.cfg");st=1;cd=10;} } else if(st==3){ if(pr&(PSP_CTRL_CIRCLE|PSP_CTRL_CROSS|PSP_CTRL_START)){st=1;cd=10;} } sceGuStart(GU_DIRECT,dlist); sceGuClearColor(0xFF000000u); sceGuClear(GU_COLOR_BUFFER_BIT); sceGuDisable(GU_DEPTH_TEST); sceGuDisable(GU_FOG); sceGuEnable(GU_BLEND); sceGuBlendFunc(GU_ADD,GU_SRC_ALPHA,GU_ONE_MINUS_SRC_ALPHA,0,0); sceGuEnable(GU_TEXTURE_2D); sceGuTexMode(GU_PSM_8888,0,0,0); sceGuTexFunc(GU_TFX_MODULATE,GU_TCC_RGBA); sceGuTexFilter(GU_LINEAR,GU_LINEAR); sceGuTexWrap(GU_CLAMP,GU_CLAMP); if(title_bg){sceGuTexFlush();sceGuTexImage(0,512,512,512,title_bg);draw_ui_quad(0,0,480,272,480,272,0xFFFFFFFFu);} if(title_logo){unsigned int pu=(unsigned int)(220.0f+35.0f*sinf((float)tick*0.05f)); float lx=(480.0f-(float)title_logo_w)*0.5f, ly=(st==0)?74.0f:34.0f; sceGuTexFlush();sceGuTexImage(0,512,64,512,title_logo);draw_ui_quad(lx,ly,(float)title_logo_w,(float)title_logo_h,(float)title_logo_w,(float)title_logo_h,(pu<<24)|0x00FFFFFFu);} sceGuDisable(GU_BLEND); sceGuEnable(GU_DEPTH_TEST); if(g_fog)sceGuEnable(GU_FOG); sceGuFinish(); sceGuSync(0,0); pspDebugScreenSetOffset((int)(*fbp0)); pspDebugScreenEnableBackColor(0); if(st==0){ if((tick/28u)%2u==0u){pspDebugScreenSetTextColor(0xFFE8D8C0u);pspDebugScreenSetXY(24,23);pspDebugScreenPrintf("PRESS START BUTTON");} } else if(st==1){ for(int i=0;i<4;i++){ pspDebugScreenSetTextColor((i==0&&!has_save)?0xFF666666u:((i==sel)?0xFF88D4FFu:0xFFD8D0C4u)); pspDebugScreenSetXY(26,16+i*2); pspDebugScreenPrintf("%s %s",(i==sel)?">":" ",it[i]); } } else if(st==2){ pspDebugScreenSetTextColor(0xFF88D4FFu);pspDebugScreenSetXY(28,14);pspDebugScreenPrintf("SETTINGS"); pspDebugScreenSetTextColor((osel==0)?0xFF88D4FFu:0xFFD8D0C4u);pspDebugScreenSetXY(16,17);pspDebugScreenPrintf("%s CAMERA : %s",osel==0?">":" ",cl[g_cam_idx]); pspDebugScreenSetTextColor((osel==1)?0xFF88D4FFu:0xFFD8D0C4u);pspDebugScreenSetXY(16,19);pspDebugScreenPrintf("%s INVERT X : %s",osel==1?">":" ",g_inv_x?"ON":"OFF"); pspDebugScreenSetTextColor((osel==2)?0xFF88D4FFu:0xFFD8D0C4u);pspDebugScreenSetXY(16,21);pspDebugScreenPrintf("%s DUSK FOG : %s",osel==2?">":" ",g_fog?"ON":"OFF"); pspDebugScreenSetTextColor((osel==3)?0xFF88D4FFu:0xFFD8D0C4u);pspDebugScreenSetXY(16,23);pspDebugScreenPrintf("%s START MODE : %s",osel==3?">":" ",g_fly?"FLY":"WALK"); pspDebugScreenSetTextColor((osel==4)?0xFF88D4FFu:0xFFD8D0C4u);pspDebugScreenSetXY(16,25);pspDebugScreenPrintf("%s SAVE & BACK",osel==4?">":" "); } else if(st==3){ pspDebugScreenSetTextColor(0xFF88D4FFu);pspDebugScreenSetXY(27,15);pspDebugScreenPrintf("INFORMATION"); pspDebugScreenSetTextColor(0xFFD8D0C4u);pspDebugScreenSetXY(16,18);pspDebugScreenPrintf("DARK SOULS II: SOTFS (PSP)"); pspDebugScreenSetXY(16,20);pspDebugScreenPrintf("Offline Mode | Ver. 1.00 | 480x272"); } sceDisplayWaitVblankStart(); void *tmp=*fbp0; *fbp0=*fbp1; *fbp1=tmp; sceGuSwapBuffers(); tick++; } return 1; }
+static int g_cam_idx = 0, g_inv_x = 1, g_fog = 1, g_fly = 0;
+static uint8_t *title_ui = NULL;
+
+static void load_title_ui(const char *path) {
+    FILE *fp = fopen(path, "rb");
+    if (!fp) return;
+    uint32_t hdr[4];
+    if (fread(hdr, 4, 4, fp) == 4 && hdr[0] == 0x49555450u && hdr[1] == 1u) {
+        size_t bytes = 512u * 512u * 4u;
+        uint8_t *buf = (uint8_t *)memalign(16, bytes);
+        if (buf && fread(buf, 1, bytes, fp) == bytes) {
+            title_ui = buf;
+            sceKernelDcacheWritebackInvalidateAll();
+        } else if (buf) {
+            free(buf);
+        }
+    }
+    fclose(fp);
+}
+
+static void draw_ui_row(int row, float cx, float y, uint32_t col) {
+    if (!title_ui) return;
+    float v0 = (float)(row * 32);
+    float v1 = v0 + 32.0f;
+    float w = 320.0f;
+    float x = cx - w * 0.5f;
+    UiVert *q = (UiVert *)sceGuGetMemory(2 * sizeof(UiVert));
+    q[0].u = 96.0f;  q[0].v = v0; q[0].color = col; q[0].x = x;     q[0].y = y;         q[0].z = 0.0f;
+    q[1].u = 416.0f; q[1].v = v1; q[1].color = col; q[1].x = x + w; q[1].y = y + 24.0f; q[1].z = 0.0f;
+    sceGuDrawArray(GU_SPRITES, GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D, 2, 0, q);
+}
+
+static void load_settings(const char *path) {
+    FILE *fp = fopen(path, "rb");
+    int v[4];
+    if (fp) {
+        if (fread(v, 4, 4, fp) == 4) {
+            g_cam_idx = (v[0] >= 0 && v[0] <= 2) ? v[0] : 0;
+            g_inv_x   = v[1] ? 1 : 0;
+            g_fog     = v[2] ? 1 : 0;
+            g_fly     = v[3] ? 1 : 0;
+        }
+        fclose(fp);
+    }
+}
+
+static void save_settings(const char *path) {
+    FILE *fp = fopen(path, "wb");
+    int v[4] = { g_cam_idx, g_inv_x, g_fog, g_fly };
+    if (fp) {
+        fwrite(v, 4, 4, fp);
+        fclose(fp);
+    }
+}
+
+static int run_title_screen(void **fbp0, void **fbp1, int has_save) {
+    load_title_ui("assets/title_ui.bin");
+    int st = 0, sel = has_save ? 0 : 1, osel = 0, cd = 15;
+    unsigned int tick = 0;
+    SceCtrlData pad;
+    sceCtrlPeekBufferPositive(&pad, 1);
+    unsigned int prev = pad.Buttons;
+
+    while (!exit_request) {
+        sceCtrlPeekBufferPositive(&pad, 1);
+        unsigned int pr = pad.Buttons & ~prev;
+        prev = pad.Buttons;
+        if (cd > 0) { cd--; pr = 0; }
+
+        if (st == 0) {
+            if (pr & (PSP_CTRL_START | PSP_CTRL_CROSS)) { st = 1; cd = 12; }
+        } else if (st == 1) {
+            if (pr & PSP_CTRL_UP) {
+                sel = (sel + 3) % 4;
+                if (sel == 0 && !has_save) sel = 3;
+            }
+            if (pr & PSP_CTRL_DOWN) {
+                sel = (sel + 1) % 4;
+                if (sel == 0 && !has_save) sel = 1;
+            }
+            if (pr & PSP_CTRL_CIRCLE) { st = 0; cd = 10; }
+            if (pr & (PSP_CTRL_CROSS | PSP_CTRL_START)) {
+                if (sel == 0 && has_save) { if (title_ui) { free(title_ui); title_ui = NULL; } return 0; }
+                if (sel == 1)             { if (title_ui) { free(title_ui); title_ui = NULL; } return 1; }
+                if (sel == 2)             { st = 2; osel = 0; cd = 10; }
+                if (sel == 3)             { st = 3; cd = 10; }
+            }
+        } else if (st == 2) {
+            if (pr & PSP_CTRL_UP)   osel = (osel + 4) % 5;
+            if (pr & PSP_CTRL_DOWN) osel = (osel + 1) % 5;
+            int d = (pr & PSP_CTRL_LEFT) ? -1 : ((pr & (PSP_CTRL_RIGHT | PSP_CTRL_CROSS)) ? 1 : 0);
+            if (d != 0) {
+                if (osel == 0) g_cam_idx = (g_cam_idx + d + 3) % 3;
+                if (osel == 1) g_inv_x   = !g_inv_x;
+                if (osel == 2) g_fog     = !g_fog;
+                if (osel == 3) g_fly     = !g_fly;
+                if (osel == 4 && (pr & PSP_CTRL_CROSS)) {
+                    save_settings("assets/settings.cfg");
+                    st = 1; cd = 10;
+                }
+            }
+            if (pr & (PSP_CTRL_CIRCLE | PSP_CTRL_START)) {
+                save_settings("assets/settings.cfg");
+                st = 1; cd = 10;
+            }
+        } else if (st == 3) {
+            if (pr & (PSP_CTRL_CIRCLE | PSP_CTRL_CROSS | PSP_CTRL_START)) {
+                st = 1; cd = 10;
+            }
+        }
+
+        sceGuStart(GU_DIRECT, dlist);
+        sceGuClearColor(0xFF000000u);
+        sceGuClear(GU_COLOR_BUFFER_BIT);
+        sceGuDisable(GU_DEPTH_TEST);
+        sceGuDisable(GU_FOG);
+        sceGuEnable(GU_BLEND);
+        sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
+        sceGuEnable(GU_TEXTURE_2D);
+        sceGuTexMode(GU_PSM_8888, 0, 0, 0);
+        sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
+        sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+        sceGuTexWrap(GU_CLAMP, GU_CLAMP);
+
+        if (title_bg) {
+            sceGuTexFlush();
+            sceGuTexImage(0, 512, 512, 512, title_bg);
+            draw_ui_quad(0.0f, 0.0f, 480.0f, 272.0f, 480.0f, 272.0f, 0xFFFFFFFFu);
+        }
+        if (title_logo) {
+            unsigned int pu = (unsigned int)(225.0f + 30.0f * sinf((float)tick * 0.05f));
+            float lx = (480.0f - (float)title_logo_w) * 0.5f;
+            float ly = (st == 0) ? 74.0f : 26.0f;
+            sceGuTexFlush();
+            sceGuTexImage(0, 512, 64, 512, title_logo);
+            draw_ui_quad(lx, ly, (float)title_logo_w, (float)title_logo_h, (float)title_logo_w, (float)title_logo_h, (pu << 24) | 0x00FFFFFFu);
+        }
+        if (title_ui) {
+            sceGuTexFlush();
+            sceGuTexImage(0, 512, 512, 512, title_ui);
+            uint32_t hi = 0xFFFFD888u;
+            uint32_t nm = 0xB8E0D6C8u;
+            uint32_t dm = 0x55888888u;
+            if (st == 0) {
+                if ((tick / 28u) % 2u == 0u) draw_ui_row(0, 240.0f, 178.0f, hi);
+            } else if (st == 1) {
+                for (int i = 0; i < 4; i++) {
+                    uint32_t c = (i == 0 && !has_save) ? dm : ((i == sel) ? hi : nm);
+                    draw_ui_row(1 + i, 240.0f, 108.0f + (float)i * 25.0f, c);
+                }
+            } else if (st == 2) {
+                draw_ui_row(5 + g_cam_idx,         240.0f,  98.0f, (osel == 0) ? hi : nm);
+                draw_ui_row(g_inv_x ? 9 : 8,       240.0f, 122.0f, (osel == 1) ? hi : nm);
+                draw_ui_row(g_fog ? 10 : 11,       240.0f, 146.0f, (osel == 2) ? hi : nm);
+                draw_ui_row(g_fly ? 13 : 12,       240.0f, 170.0f, (osel == 3) ? hi : nm);
+                draw_ui_row(14,                    240.0f, 194.0f, (osel == 4) ? hi : nm);
+            } else if (st == 3) {
+                draw_ui_row(4,  240.0f, 118.0f, hi);
+                draw_ui_row(15, 240.0f, 152.0f, nm);
+            }
+        }
+
+        sceGuDisable(GU_BLEND);
+        sceGuEnable(GU_DEPTH_TEST);
+        if (g_fog) sceGuEnable(GU_FOG);
+        sceGuFinish();
+        sceGuSync(0, 0);
+
+        sceDisplayWaitVblankStart();
+        void *tmp = *fbp0;
+        *fbp0 = *fbp1;
+        *fbp1 = tmp;
+        sceGuSwapBuffers();
+        tick++;
+    }
+    if (title_ui) { free(title_ui); title_ui = NULL; }
+    return 1;
+}
 
 int main(void) {
     setup_callbacks();
