@@ -270,7 +270,7 @@ static int run_title_screen(void **fbp0, void **fbp1, int has_save) {
         if (title_bg) {
             sceGuTexFlush();
             sceGuTexImage(0, 512, 512, 512, title_bg);
-            draw_ui_quad(0.0f, 0.0f, 480.0f, 272.0f, 480.0f / 512.0f, 272.0f / 512.0f, 0xFFBBBBBBu);
+            draw_ui_quad(0.0f, 0.0f, 480.0f, 272.0f, 480.0f, 272.0f, 0xFFFFFFFFu);
         }
         if (title_logo) {
             unsigned int pulse = (unsigned int)(215.0f + 40.0f * sinf((float)tick * 0.06f));
@@ -279,7 +279,7 @@ static int run_title_screen(void **fbp0, void **fbp1, int has_save) {
             float ly = 68.0f;
             sceGuTexFlush();
             sceGuTexImage(0, 512, 64, 512, title_logo);
-            draw_ui_quad(lx, ly, (float)title_logo_w, (float)title_logo_h, (float)title_logo_w / 512.0f, (float)title_logo_h / 64.0f, lcol);
+            draw_ui_quad(lx, ly, (float)title_logo_w, (float)title_logo_h, (float)title_logo_w, (float)title_logo_h, lcol);
         }
 
         sceGuDisable(GU_BLEND);
