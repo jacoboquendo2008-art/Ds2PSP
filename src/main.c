@@ -237,20 +237,32 @@ static void draw_ui_quad(float x, float y, float w, float h, float u1, float v1,
 static int run_title_screen(void **fbp0, void **fbp1, int has_save) {
     int stage = 0;
     int sel = has_save ? 0 : 1;
-    unsigned int prev = 0;
+    int cooldown = 15;
     unsigned int tick = 0;
     SceCtrlData pad;
+    sceCtrlPeekBufferPositive(&pad, 1);
+    unsigned int prev = pad.Buttons;
     while (!exit_request) {
         sceCtrlPeekBufferPositive(&pad, 1);
         unsigned int pressed = pad.Buttons & ~prev;
         prev = pad.Buttons;
+        if (cooldown > 0) {
+            cooldown--;
+            pressed = 0;
+        }
         if (stage == 0) {
-            if (pressed & (PSP_CTRL_START | PSP_CTRL_CROSS)) stage = 1;
+            if (pressed & (PSP_CTRL_START | PSP_CTRL_CROSS)) {
+                stage = 1;
+                cooldown = 15;
+            }
         } else {
             if (pressed & (PSP_CTRL_UP | PSP_CTRL_DOWN)) {
                 if (has_save) sel = !sel;
             }
-            if (pressed & PSP_CTRL_CIRCLE) stage = 0;
+            if (pressed & PSP_CTRL_CIRCLE) {
+                stage = 0;
+                cooldown = 12;
+            }
             if (pressed & (PSP_CTRL_CROSS | PSP_CTRL_START)) return sel;
         }
 
