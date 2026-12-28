@@ -10,7 +10,6 @@
 #include <string.h>
 #include "pmap_format.h"
 #include "title_audio.h"
-#include "cutscene.h"
 
 PSP_MODULE_INFO("DS2PSP_POC", 0, 1, 0);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
@@ -414,6 +413,8 @@ static int run_title_screen(void **fbp0, void **fbp1, int has_save) {
     if (title_ui) { free(title_ui); title_ui = NULL; }
     return 1;
 }
+
+#include "cutscene.h"
 
 int main(void) {
     setup_callbacks();
