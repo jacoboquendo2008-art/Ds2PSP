@@ -41,28 +41,33 @@ static ColorVert __attribute__((aligned(16))) player_box[36] = {
     { 0xFF221111u, -0.22f, 0.00f, -0.16f }, { 0xFF221111u,  0.22f, 0.00f,  0.16f }, { 0xFF221111u, -0.22f, 0.00f,  0.16f }
 };
 
-static ColorVert *player_verts = player_box;
+static PmapVertex *player_tex_verts = NULL;
+static uint8_t *player_tex = NULL;
+static uint32_t player_tex_size = 0;
 static uint32_t player_vert_count = 36;
 
 static void load_player_mesh(const char *path) {
     FILE *fp = fopen(path, "rb");
     if (!fp) return;
     uint32_t hdr[4];
-    if (fread(hdr, 4, 4, fp) == 4 && hdr[0] == 0x48534D50u && hdr[1] == 1u && hdr[2] > 0u) {
-        size_t bytes = (size_t)hdr[2] * sizeof(ColorVert);
-        ColorVert *buf = (ColorVert *)memalign(16, bytes);
-        if (buf && fread(buf, 1, bytes, fp) == bytes) {
-            player_verts = buf;
+    if (fread(hdr, 4, 4, fp) == 4 && hdr[0] == 0x48534D50u && hdr[1] == 2u && hdr[2] > 0u && hdr[3] > 0u) {
+        size_t vbytes = (size_t)hdr[2] * sizeof(PmapVertex);
+        size_t tbytes = (size_t)hdr[3] * (size_t)hdr[3] * 4u;
+        PmapVertex *vb = (PmapVertex *)memalign(16, vbytes);
+        uint8_t *tb = (uint8_t *)memalign(16, tbytes);
+        if (vb && tb && fread(vb, 1, vbytes, fp) == vbytes && fread(tb, 1, tbytes, fp) == tbytes) {
+            player_tex_verts = vb;
+            player_tex = tb;
+            player_tex_size = hdr[3];
             player_vert_count = hdr[2];
             sceKernelDcacheWritebackInvalidateAll();
-        } else if (buf) {
-            free(buf);
+        } else {
+            if (vb) free(vb);
+            if (tb) free(tb);
         }
     }
     fclose(fp);
 }
-
-
 
 typedef struct {
     uint8_t *raw;
@@ -328,10 +333,21 @@ int main(void) {
         ScePspFVector3 ppos = { px, py, pz };
         sceGumTranslate(&ppos);
         sceGumRotateY(yaw);
-        for (uint32_t po = 0; player_vert_count > po; po += 3000u) {
-            uint32_t pr = player_vert_count - po;
-            uint32_t pc = (pr > 3000u) ? 3000u : pr;
-            sceGumDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, (int)pc, 0, player_verts + po);
+        if (player_tex_verts && player_tex) {
+            sceGuEnable(GU_TEXTURE_2D);
+            sceGuTexMode(GU_PSM_8888, 0, 0, 0);
+            sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
+            sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+            sceGuTexWrap(GU_CLAMP, GU_CLAMP);
+            sceGuTexFlush();
+            sceGuTexImage(0, (int)player_tex_size, (int)player_tex_size, (int)player_tex_size, player_tex);
+            for (uint32_t po = 0; player_vert_count > po; po += 3000u) {
+                uint32_t pr = player_vert_count - po;
+                uint32_t pc = (pr > 3000u) ? 3000u : pr;
+                sceGumDrawArray(GU_TRIANGLES, GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, (int)pc, 0, player_tex_verts + po);
+            }
+        } else {
+            sceGumDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 36, 0, player_box);
         }
         sceGuFinish();
         sceGuSync(0, 0);
