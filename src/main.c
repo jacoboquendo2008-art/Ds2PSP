@@ -10,6 +10,7 @@
 #include <string.h>
 #include "pmap_format.h"
 #include "map_swap.h"
+#include "equip_hud.h"
 #include "title_audio.h"
 
 PSP_MODULE_INFO("DS2PSP_POC", 0, 1, 0);
@@ -583,6 +584,7 @@ int main(void) {
         } else {
             sceGumDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 36, 0, player_box);
         }
+        draw_ds2_hud(pad.Buttons);
         sceGuFinish();
         sceGuSync(0, 0);
 
