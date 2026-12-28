@@ -144,28 +144,19 @@ static int sample_floor_y(const LoadedMap *m, float x, float z, float ref_y, flo
     int found = 0;
     float best_y = -1e9f;
     float max_y = ref_y + step_up;
-    uint32_t tri_count = m->hdr.vertex_count / 3u;
-    const PmapVertex *v = m->verts;
-    for (uint32_t i = 0; i != tri_count; i++, v += 3) {
-        float x0 = v[0].x, x1 = v[1].x, x2 = v[2].x;
+    const float *t = m->col_tris;
+    for (uint32_t i = 0; i != m->hdr.col_tri_count; i++, t += 9) {
+        float x0 = t[0], x1 = t[3], x2 = t[6];
         float minx = x0 < x1 ? (x0 < x2 ? x0 : x2) : (x1 < x2 ? x1 : x2);
         if (x < minx - 0.1f) continue;
-        float maxx = x0 > x1 ? (x0 > x2 ? x0 : x2) : (x1 > x2 ? x1 : x2);
+        float maxx = x0 > x1 ? (x0 > x2 ? x0 : x2) : (x1 < x2 ? x1 : x2);
         if (x > maxx + 0.1f) continue;
-        float z0 = v[0].z, z1 = v[1].z, z2 = v[2].z;
+        float z0 = t[2], z1 = t[5], z2 = t[8];
         float minz = z0 < z1 ? (z0 < z2 ? z0 : z2) : (z1 < z2 ? z1 : z2);
         if (z < minz - 0.1f) continue;
-        float maxz = z0 > z1 ? (z0 > z2 ? z0 : z2) : (z1 > z2 ? z1 : z2);
+        float maxz = z0 > z1 ? (z0 > z2 ? z0 : z2) : (z1 < z2 ? z1 : z2);
         if (z > maxz + 0.1f) continue;
-        float y0 = v[0].y, y1 = v[1].y, y2 = v[2].y;
-        float ux = x1 - x0, uy = y1 - y0, uz = z1 - z0;
-        float vx = x2 - x0, vy = y2 - y0, vz = z2 - z0;
-        float nx = uy * vz - uz * vy;
-        float ny = uz * vx - ux * vz;
-        float nz = ux * vy - uy * vx;
-        float n2 = nx * nx + ny * ny + nz * nz;
-        if (0.000001f > n2) continue;
-        if (0.1225f * n2 > ny * ny) continue;
+        float y0 = t[1], y1 = t[4], y2 = t[7];
         float denom = (z1 - z2) * (x0 - x2) + (x2 - x1) * (z0 - z2);
         if (0.00001f > fabsf(denom)) continue;
         float a = ((z1 - z2) * (x - x2) + (x2 - x1) * (z - z2)) / denom;
@@ -238,7 +229,7 @@ int main(void) {
 
     float spawn_x = 0.0f, spawn_y = 2.0f, spawn_z = -20.0f;
     pick_best_spawn(&map, &spawn_x, &spawn_y, &spawn_z);
-    float px = spawn_x, py = spawn_y, pz = spawn_z, vy = 0.0f, yaw = 0.0f;
+    float px = spawn_x, py = spawn_y, pz = spawn_z, vy = 0.0f, cam_yaw = 0.0f, player_yaw = cam_yaw;
     size_t tex_stride = (size_t)map.hdr.tex_size * (size_t)map.hdr.tex_size * 4u;
 
     int walk_mode = 1;
@@ -252,18 +243,21 @@ int main(void) {
             vy = 0.0f;
         }
         prev_buttons = pad.Buttons;
-        if (pad.Buttons & (PSP_CTRL_LTRIGGER | PSP_CTRL_SQUARE)) yaw += 0.045f;
-        if (pad.Buttons & (PSP_CTRL_RTRIGGER | PSP_CTRL_CIRCLE)) yaw -= 0.045f;
+        if (pad.Buttons & (PSP_CTRL_LTRIGGER | PSP_CTRL_SQUARE)) cam_yaw += 0.045f;
+        if (pad.Buttons & (PSP_CTRL_RTRIGGER | PSP_CTRL_CIRCLE)) cam_yaw -= 0.045f;
 
         float ax = ((int)pad.Lx - 128) / 128.0f;
         float ay = ((int)pad.Ly - 128) / 128.0f;
         if (0.15f > fabsf(ax)) ax = 0.0f;
         if (0.15f > fabsf(ay)) ay = 0.0f;
 
-        float fx = -sinf(yaw), fz = -cosf(yaw), rx = cosf(yaw), rz = -sinf(yaw);
+        float fx = -sinf(cam_yaw), fz = -cosf(cam_yaw), rx = cosf(cam_yaw), rz = -sinf(cam_yaw);
         float move_speed = walk_mode ? 0.16f : 0.30f;
-        px += (fx * (-ay) + rx * ax) * move_speed;
-        pz += (fz * (-ay) + rz * ax) * move_speed;
+        float mx = fx * (-ay) + rx * ax;
+        float mz = fz * (-ay) + rz * ax;
+        px += mx * move_speed;
+        pz += mz * move_speed;
+        if (mx * mx + mz * mz > 0.0004f) player_yaw = atan2f(-mx, -mz);
 
         if (walk_mode) {
             float floor_y = py;
@@ -332,7 +326,7 @@ int main(void) {
         sceGuDisable(GU_TEXTURE_2D);
         ScePspFVector3 ppos = { px, py, pz };
         sceGumTranslate(&ppos);
-        sceGumRotateY(yaw);
+        sceGumRotateY(player_yaw);
         if (player_tex_verts && player_tex) {
             sceGuEnable(GU_TEXTURE_2D);
             sceGuTexMode(GU_PSM_8888, 0, 0, 0);
