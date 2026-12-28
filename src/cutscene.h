@@ -16,6 +16,41 @@ typedef struct {
 } __attribute__((aligned(4))) CutsceneVert;
 
 static unsigned int __attribute__((aligned(16))) g_cs_dlist[1024];
+static volatile int g_cs_aud_run = 0;
+static int g_cs_aud_ch = -1;
+static short g_cs_in_pcm[1024 * 2];
+static short __attribute__((aligned(64))) g_cs_out_pcm[2][2048 * 2];
+
+static int cs_audio_worker(SceSize args, void *argp) {
+    (void)args; (void)argp;
+    FILE *af = fopen("assets/prologue_audio.pcm", "rb");
+    if (!af) {
+        g_cs_aud_run = 0;
+        return 0;
+    }
+    int slot = 0;
+    size_t want = sizeof(g_cs_in_pcm);
+    while (g_cs_aud_run) {
+        size_t got = fread(g_cs_in_pcm, 1, want, af);
+        if (got == 0) break;
+        if (got < want) memset(((char *)g_cs_in_pcm) + got, 0, want - got);
+        short *dst = g_cs_out_pcm[slot];
+        for (int s = 0; s < 1024; s++) {
+            short l = g_cs_in_pcm[s * 2];
+            short r = g_cs_in_pcm[s * 2 + 1];
+            dst[s * 4 + 0] = l;
+            dst[s * 4 + 1] = r;
+            dst[s * 4 + 2] = l;
+            dst[s * 4 + 3] = r;
+        }
+        if (g_cs_aud_ch >= 0 && g_cs_aud_run) {
+            sceAudioOutputPannedBlocking(g_cs_aud_ch, PSP_AUDIO_VOLUME_MAX, PSP_AUDIO_VOLUME_MAX, dst);
+        }
+        slot ^= 1;
+    }
+    fclose(af);
+    return 0;
+}
 
 static void play_prologue_cutscene(void **fbp0, void **fbp1) {
     FILE *vf = fopen("assets/prologue.pmv", "rb");
@@ -25,7 +60,7 @@ static void play_prologue_cutscene(void **fbp0, void **fbp1) {
         fclose(vf);
         return;
     }
-    uint32_t fw = hdr[2], fh = hdr[3], fps = hdr[4] ? hdr[4] : 12u, fcnt = hdr[5];
+    uint32_t fw = hdr[2], fh = hdr[3], fps = hdr[4] ? hdr[4] : 30u, fcnt = hdr[5];
     if (fw > 256u || fh > 256u) {
         fclose(vf);
         return;
@@ -41,15 +76,28 @@ static void play_prologue_cutscene(void **fbp0, void **fbp1) {
     }
     memset(tex, 0, 256u * 256u * 4u);
 
-    FILE *af = fopen("assets/prologue_audio.pcm", "rb");
-    int aud_ch = af ? sceAudioChReserve(PSP_AUDIO_NEXT_CHANNEL, 2048, PSP_AUDIO_FORMAT_STEREO) : -1;
-    short in_pcm[1024 * 2];
-    short __attribute__((aligned(64))) out_pcm[2048 * 2];
+    SceUID aud_th = -1;
+    FILE *probe = fopen("assets/prologue_audio.pcm", "rb");
+    if (probe) {
+        fclose(probe);
+        g_cs_aud_ch = sceAudioChReserve(PSP_AUDIO_NEXT_CHANNEL, 2048, PSP_AUDIO_FORMAT_STEREO);
+        if (g_cs_aud_ch >= 0) {
+            g_cs_aud_run = 1;
+            aud_th = sceKernelCreateThread("cs_bgm", cs_audio_worker, 0x12, 0x4000, 0, 0);
+            if (aud_th >= 0) {
+                sceKernelStartThread(aud_th, 0, 0);
+            } else {
+                g_cs_aud_run = 0;
+                sceAudioChRelease(g_cs_aud_ch);
+                g_cs_aud_ch = -1;
+            }
+        }
+    }
 
     SceCtrlData pad;
     sceCtrlPeekBufferPositive(&pad, 1);
     unsigned int prev = pad.Buttons;
-    int vblanks_per_frame = (int)(60u / fps);
+    int vblanks_per_frame = (int)((60u + fps / 2u) / fps);
     if (vblanks_per_frame < 1) vblanks_per_frame = 1;
 
     for (uint32_t i = 0; i < fcnt; i++) {
@@ -86,20 +134,7 @@ static void play_prologue_cutscene(void **fbp0, void **fbp1) {
             unsigned int pr = pad.Buttons & ~prev;
             prev = pad.Buttons;
             if (pr & (PSP_CTRL_START | PSP_CTRL_CROSS)) { skip = 1; break; }
-            if (af && aud_ch >= 0 && (v == 0 || v == 3)) {
-                size_t want = sizeof(in_pcm);
-                size_t got = fread(in_pcm, 1, want, af);
-                if (got < want) memset(((char *)in_pcm) + got, 0, want - got);
-                for (int s = 0; s < 1024; s++) {
-                    out_pcm[s * 4 + 0] = in_pcm[s * 2];
-                    out_pcm[s * 4 + 1] = in_pcm[s * 2 + 1];
-                    out_pcm[s * 4 + 2] = in_pcm[s * 2];
-                    out_pcm[s * 4 + 3] = in_pcm[s * 2 + 1];
-                }
-                sceAudioOutputPannedBlocking(aud_ch, PSP_AUDIO_VOLUME_MAX, PSP_AUDIO_VOLUME_MAX, out_pcm);
-            } else {
-                sceDisplayWaitVblankStart();
-            }
+            sceDisplayWaitVblankStart();
         }
         void *tmp = *fbp0;
         *fbp0 = *fbp1;
@@ -108,8 +143,15 @@ static void play_prologue_cutscene(void **fbp0, void **fbp1) {
         if (skip) break;
     }
 
-    if (aud_ch >= 0) sceAudioChRelease(aud_ch);
-    if (af) fclose(af);
+    g_cs_aud_run = 0;
+    if (aud_th >= 0) {
+        sceKernelWaitThreadEnd(aud_th, NULL);
+        sceKernelDeleteThread(aud_th);
+    }
+    if (g_cs_aud_ch >= 0) {
+        sceAudioChRelease(g_cs_aud_ch);
+        g_cs_aud_ch = -1;
+    }
     free(rowbuf);
     free(tex);
     fclose(vf);
