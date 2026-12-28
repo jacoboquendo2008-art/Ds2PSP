@@ -1,53 +1,15 @@
 #pragma once
-#include <pspkernel.h>
 #include <pspgu.h>
 #include <pspctrl.h>
-#include <malloc.h>
 #include <stdint.h>
-#include <stdio.h>
 
 typedef struct {
     uint32_t color;
     float x, y, z;
 } __attribute__((aligned(4))) HudColorVert;
 
-typedef struct {
-    float u, v;
-    uint32_t color;
-    float x, y, z;
-} __attribute__((aligned(4))) HudTexVert;
-
-static const char *g_rh_weapons[5] = {
-    "UNARMED",
-    "DAGGER",
-    "SHORTSWORD",
-    "BROADSWORD",
-    "MACE"
-};
-
 static int g_rh_slot = 0;
 static int g_equip_open = 0;
-static int g_hud_tried = 0;
-static uint8_t *g_hud_tex = NULL;
-
-static void hud_ensure_loaded(void) {
-    if (g_hud_tried) return;
-    g_hud_tried = 1;
-    FILE *fp = fopen("assets/hud_ui.bin", "rb");
-    if (!fp) return;
-    uint32_t hdr[4];
-    if (fread(hdr, 4, 4, fp) == 4 && hdr[0] == 0x44554850u && hdr[1] == 1u && hdr[2] == 512u && hdr[3] == 256u) {
-        size_t bytes = 512u * 256u * 4u;
-        uint8_t *buf = (uint8_t *)memalign(16, bytes);
-        if (buf && fread(buf, 1, bytes, fp) == bytes) {
-            g_hud_tex = buf;
-            sceKernelDcacheWritebackInvalidateAll();
-        } else if (buf) {
-            free(buf);
-        }
-    }
-    fclose(fp);
-}
 
 static void hud_fill_rect(float x, float y, float w, float h, uint32_t abgr) {
     HudColorVert *v = (HudColorVert *)sceGuGetMemory(2 * sizeof(HudColorVert));
@@ -56,55 +18,45 @@ static void hud_fill_rect(float x, float y, float w, float h, uint32_t abgr) {
     sceGuDrawArray(GU_SPRITES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D, 2, 0, v);
 }
 
-static void hud_blit_region(float u0, float v0, float u1, float v1, float x, float y, float w, float h, uint32_t col) {
-    HudTexVert *v = (HudTexVert *)sceGuGetMemory(2 * sizeof(HudTexVert));
-    v[0].u = u0; v[0].v = v0; v[0].color = col; v[0].x = x;     v[0].y = y;     v[0].z = 0.0f;
-    v[1].u = u1; v[1].v = v1; v[1].color = col; v[1].x = x + w; v[1].y = y + h; v[1].z = 0.0f;
-    sceGuDrawArray(GU_SPRITES, GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D, 2, 0, v);
+static void hud_framed_box(float x, float y, float w, float h, uint32_t fill, uint32_t border) {
+    hud_fill_rect(x, y, w, h, border);
+    hud_fill_rect(x + 1.0f, y + 1.0f, w - 2.0f, h - 2.0f, fill);
 }
 
 static void draw_ds2_hud(unsigned int pressed_buttons) {
-    hud_ensure_loaded();
-    if (pressed_buttons & PSP_CTRL_UP) {
-        g_equip_open = !g_equip_open;
-    }
-    if (g_equip_open && (pressed_buttons & PSP_CTRL_RIGHT)) {
-        g_rh_slot = (g_rh_slot + 1) % 5;
-    }
-    if (g_equip_open && (pressed_buttons & PSP_CTRL_LEFT)) {
-        g_rh_slot = (g_rh_slot + 4) % 5;
-    }
+    if (pressed_buttons & PSP_CTRL_UP)    g_equip_open = !g_equip_open;
+    if (g_equip_open && (pressed_buttons & PSP_CTRL_RIGHT)) g_rh_slot = (g_rh_slot + 1) % 5;
+    if (g_equip_open && (pressed_buttons & PSP_CTRL_LEFT))  g_rh_slot = (g_rh_slot + 4) % 5;
 
+    sceGuDisable(GU_TEXTURE_2D);
     sceGuDisable(GU_DEPTH_TEST);
     sceGuDisable(GU_FOG);
     sceGuEnable(GU_BLEND);
     sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
 
-    if (g_hud_tex) {
-        sceGuEnable(GU_TEXTURE_2D);
-        sceGuTexMode(GU_PSM_8888, 0, 0, 0);
-        sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
-        sceGuTexFilter(GU_LINEAR, GU_LINEAR);
-        sceGuTexWrap(GU_CLAMP, GU_CLAMP);
-        sceGuTexFlush();
-        sceGuTexImage(0, 512, 256, 512, g_hud_tex);
-        /* Top-left HP/Stamina frame, bottom-right Soul frame, bottom-left L_keyMenu cross */
-        hud_blit_region(0.0f,   0.0f,   256.0f, 128.0f, 8.0f,   8.0f,   148.0f, 36.0f, 0xEEFFFFFFu);
-        hud_blit_region(256.0f, 0.0f,   512.0f, 128.0f, 386.0f, 232.0f, 86.0f,  32.0f, 0xEEFFFFFFu);
-        hud_blit_region(0.0f,   128.0f, 256.0f, 256.0f, 10.0f,  194.0f, 76.0f,  70.0f, 0xEEFFFFFFu);
-    }
+    /* Crisp 480x272 DS2 HP & Stamina bars (top-left) */
+    hud_framed_box(12.0f, 12.0f, 134.0f, 7.0f, 0xCC120E0Cu, 0xEE7A6852u);
+    hud_fill_rect(14.0f, 14.0f, 130.0f, 3.0f, 0xF02422A8u);
+    hud_framed_box(12.0f, 22.0f, 112.0f, 6.0f, 0xCC120E0Cu, 0xEE7A6852u);
+    hud_fill_rect(14.0f, 24.0f, 108.0f, 2.0f, 0xF02E8238u);
 
-    sceGuDisable(GU_TEXTURE_2D);
-    hud_fill_rect(26.0f, 15.0f, 114.0f, 5.0f, 0xEE2828A8u);
-    hud_fill_rect(26.0f, 23.0f, 96.0f,  4.0f, 0xEE34843Cu);
+    /* Bottom-left 4-slot equipment cross (Spell / Shield / Weapon / Item) */
+    uint32_t slot_bg = 0xC414100Eu;
+    uint32_t slot_br = 0xDD7E6B52u;
+    uint32_t active  = 0xF0C89E5Eu;
+    hud_framed_box(34.0f, 198.0f, 20.0f, 20.0f, slot_bg, slot_br);
+    hud_framed_box(11.0f, 221.0f, 20.0f, 20.0f, slot_bg, slot_br);
+    hud_framed_box(57.0f, 221.0f, 20.0f, 20.0f, slot_bg, g_rh_slot ? active : slot_br);
+    hud_framed_box(34.0f, 244.0f, 20.0f, 20.0f, slot_bg, slot_br);
+
+    /* Bottom-right Soul counter pill */
+    hud_framed_box(406.0f, 242.0f, 62.0f, 18.0f, slot_bg, slot_br);
 
     if (g_equip_open) {
-        hud_fill_rect(112.0f, 54.0f, 256.0f, 148.0f, 0xD814100Eu);
-        hud_fill_rect(112.0f, 54.0f, 256.0f, 2.0f,   0xEE9C8260u);
-        hud_fill_rect(112.0f, 200.0f, 256.0f, 2.0f,  0xEE9C8260u);
+        hud_framed_box(120.0f, 60.0f, 240.0f, 136.0f, 0xDE14100Eu, 0xEE9C8260u);
         for (int i = 0; i < 5; i++) {
-            uint32_t row_col = (i == g_rh_slot) ? 0xCC4A6A88u : 0x66221C18u;
-            hud_fill_rect(126.0f, 78.0f + (float)i * 22.0f, 228.0f, 18.0f, row_col);
+            uint32_t rc = (i == g_rh_slot) ? 0xCC4A6A88u : 0x66221C18u;
+            hud_fill_rect(134.0f, 76.0f + (float)i * 22.0f, 212.0f, 17.0f, rc);
         }
     }
 

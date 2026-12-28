@@ -64,4 +64,5 @@ static void update_player_anim(PmapVertex *verts, uint32_t vert_count, const Sce
         verts[i].y = src[i * 3u + 1u];
         verts[i].z = src[i * 3u + 2u];
     }
+    sceKernelDcacheWritebackRange(verts, (unsigned int)(vert_count * sizeof(PmapVertex)));
 }
