@@ -21,6 +21,27 @@ PSP_HEAP_SIZE_KB(-2048);
 static unsigned int __attribute__((aligned(16))) dlist[262144];
 static int exit_request = 0;
 
+static ColorVert *player_verts = player_box;
+static uint32_t player_vert_count = 36;
+
+static void load_player_mesh(const char *path) {
+    FILE *fp = fopen(path, "rb");
+    if (!fp) return;
+    uint32_t hdr[4];
+    if (fread(hdr, 4, 4, fp) == 4 && hdr[0] == 0x48534D50u && hdr[1] == 1u && hdr[2] > 0u) {
+        size_t bytes = (size_t)hdr[2] * sizeof(ColorVert);
+        ColorVert *buf = (ColorVert *)memalign(16, bytes);
+        if (buf && fread(buf, 1, bytes, fp) == bytes) {
+            player_verts = buf;
+            player_vert_count = hdr[2];
+            sceKernelDcacheWritebackInvalidateAll();
+        } else if (buf) {
+            free(buf);
+        }
+    }
+    fclose(fp);
+}
+
 typedef struct {
     uint32_t color;
     float x, y, z;
@@ -146,6 +167,7 @@ int main(void) {
         return 0;
     }
     sceCtrlSetSamplingCycle(0);
+    load_player_mesh("assets/player_f.pmsh");
     sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
     void *fbp0 = guGetStaticVramBuffer(BUF_WIDTH, SCR_HEIGHT, GU_PSM_8888);
     void *fbp1 = guGetStaticVramBuffer(BUF_WIDTH, SCR_HEIGHT, GU_PSM_8888);
@@ -269,7 +291,11 @@ int main(void) {
         ScePspFVector3 ppos = { px, py, pz };
         sceGumTranslate(&ppos);
         sceGumRotateY(yaw);
-        sceGumDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 36, 0, player_box);
+        for (uint32_t po = 0; player_vert_count > po; po += 3000u) {
+            uint32_t pr = player_vert_count - po;
+            uint32_t pc = (pr > 3000u) ? 3000u : pr;
+            sceGumDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, (int)pc, 0, player_verts + po);
+        }
         sceGuFinish();
         sceGuSync(0, 0);
 
