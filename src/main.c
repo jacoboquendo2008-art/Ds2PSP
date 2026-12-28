@@ -117,15 +117,44 @@ static int load_map(const char *path, LoadedMap *m) {
     return 1;
 }
 
+static int load_spawn(const char *path, float *px, float *py, float *pz, float *yaw) {
+    FILE *fp = fopen(path, "rb");
+    if (!fp) return 0;
+    float v[4];
+    int ok = (fread(v, sizeof(float), 4, fp) == 4);
+    fclose(fp);
+    if (ok) { *px = v[0]; *py = v[1]; *pz = v[2]; *yaw = v[3]; }
+    return ok;
+}
+
+static void save_spawn(const char *path, float px, float py, float pz, float yaw) {
+    FILE *fp = fopen(path, "wb");
+    if (!fp) return;
+    float v[4] = { px, py, pz, yaw };
+    fwrite(v, sizeof(float), 4, fp);
+    fclose(fp);
+}
+
 static int sample_floor_y(const LoadedMap *m, float x, float z, float ref_y, float step_up, float *out_y) {
     int found = 0;
     float best_y = -1e9f;
     float max_y = ref_y + step_up;
-    for (uint32_t i = 0; i != m->hdr.col_tri_count; i++) {
-        const float *t = m->col_tris + i * 9;
-        float x0 = t[0], y0 = t[1], z0 = t[2];
-        float x1 = t[3], y1 = t[4], z1 = t[5];
-        float x2 = t[6], y2 = t[7], z2 = t[8];
+    uint32_t tri_count = m->hdr.vertex_count / 3u;
+    for (uint32_t i = 0; i != tri_count; i++) {
+        const PmapVertex *v0 = m->verts + i * 3u;
+        const PmapVertex *v1 = v0 + 1;
+        const PmapVertex *v2 = v0 + 2;
+        float x0 = v0->x, y0 = v0->y, z0 = v0->z;
+        float x1 = v1->x, y1 = v1->y, z1 = v1->z;
+        float x2 = v2->x, y2 = v2->y, z2 = v2->z;
+        float ux = x1 - x0, uy = y1 - y0, uz = z1 - z0;
+        float vx = x2 - x0, vy = y2 - y0, vz = z2 - z0;
+        float nx = uy * vz - uz * vy;
+        float ny = uz * vx - ux * vz;
+        float nz = ux * vy - uy * vx;
+        float nlen = sqrtf(nx * nx + ny * ny + nz * nz);
+        if (0.00001f > nlen) continue;
+        if (0.35f > fabsf(ny) / nlen) continue;
         float denom = (z1 - z2) * (x0 - x2) + (x2 - x1) * (z0 - z2);
         if (0.00001f > fabsf(denom)) continue;
         float a = ((z1 - z2) * (x - x2) + (x2 - x1) * (z - z2)) / denom;
