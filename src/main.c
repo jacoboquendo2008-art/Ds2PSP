@@ -12,6 +12,7 @@
 #include "map_swap.h"
 #include "equip_hud.h"
 #include "player_anim.h"
+#include "char_create.h"
 #include "title_audio.h"
 
 PSP_MODULE_INFO("DS2PSP_POC", 0, 1, 0);
@@ -569,6 +570,15 @@ int main(void) {
         ScePspFVector3 ppos = { px, py, pz };
         sceGumTranslate(&ppos);
         sceGumRotateY(player_yaw);
+        static int g_hut_cc_done = 0;
+        if (!g_hut_cc_done) {
+            float hdx = px - (-55.22f);
+            float hdz = pz - (-4.61f);
+            if (hdx * hdx + hdz * hdz <= 36.0f) {
+                g_hut_cc_done = 1;
+                run_char_creation(&fbp0, &fbp1);
+            }
+        }
         update_player_anim(player_tex_verts, 5394u, &pad);
         if (player_tex_verts && player_tex) {
             sceGuEnable(GU_TEXTURE_2D);

@@ -178,7 +178,7 @@ def cook(zone_dir: str, tex_dir: str, out_path: str, total_budget: int = 14000, 
             wpos = (pos * sc) @ rot.T + tp
             qpos = (wpos - center) * scale + offset
             qpos[:, 0] = -qpos[:, 0]
-            target = max(4, min(16, int(round(len(faces) * ratio)))) if len(faces) < 250 else max(16, int(round(len(faces) * ratio)))
+            target = max(4, min(16, int(round(len(faces) * ratio)))) if len(faces) < 400 else max(24, int(round(len(faces) * ratio)))
             if len(faces) > target:
                 simp = pyfqmr.Simplify()
                 simp.setMesh(qpos, faces)
@@ -187,9 +187,9 @@ def cook(zone_dir: str, tex_dir: str, out_path: str, total_budget: int = 14000, 
                 if len(sf) > 0:
                     d2 = np.sum((sv[:, None, :] - qpos[None, :, :]) ** 2, axis=2)
                     nn = np.argmin(d2, axis=1)
-                    tv, tuv = sv[sf][:target], uv[nn][sf][:target]
+                    tv, tuv = sv[sf], uv[nn][sf]
                 else:
-                    tv, tuv = qpos[faces[:target]], uv[faces[:target]]
+                    tv, tuv = qpos[faces], uv[faces]
             else:
                 tv, tuv = qpos[faces], uv[faces]
 
@@ -216,7 +216,7 @@ def cook(zone_dir: str, tex_dir: str, out_path: str, total_budget: int = 14000, 
         if not items:
             continue
         vbuf += b"".join(items)
-        bbuf += struct.pack("<IIII", cursor, len(items), tid, 0)
+        bbuf += struct.pack("<IIII", tid, cursor, len(items), 0)
         cursor += len(items)
     batch_count = len(bbuf) // 16
 
@@ -237,9 +237,9 @@ def cook(zone_dir: str, tex_dir: str, out_path: str, total_budget: int = 14000, 
     t_off = b_off + len(b_al)
     hdr = struct.pack(
         "<IIIffIIIIIIIIIII",
-        PMAP_MAGIC, PMAP_VERSION, 0,
-        0.0, 0.0,
-        cursor, col_count, len(tex_order), tex_size, 0,
+        PMAP_MAGIC, PMAP_VERSION, 0xFF3A2C24,
+        35.0, 185.0,
+        cursor, col_count, batch_count, len(tex_order), tex_size,
         v_off, c_off, b_off, t_off,
         batch_count, 0,
     )
