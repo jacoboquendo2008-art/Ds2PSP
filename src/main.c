@@ -9,6 +9,8 @@
 #include <stdio.h>
 #include <string.h>
 #include "pmap_format.h"
+#include "title_audio.h"
+#include "cutscene.h"
 
 PSP_MODULE_INFO("DS2PSP_POC", 0, 1, 0);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
@@ -455,7 +457,10 @@ int main(void) {
         int has_save = 0;
     { FILE *sf = fopen("assets/spawn.cfg", "rb"); if (sf) { has_save = 1; fclose(sf); } }
     load_settings("assets/settings.cfg"); load_title_pack("assets/title.pttl");
+    title_bgm_start();
     int menu_choice = run_title_screen(&fbp0, &fbp1, has_save);
+    title_bgm_stop();
+    if (menu_choice == 1) play_prologue_cutscene(&fbp0, &fbp1);
     free_title_pack();
     float spawn_x = 0.0f, spawn_y = 2.0f, spawn_z = -20.0f;
     pick_best_spawn(&map, &spawn_x, &spawn_y, &spawn_z);
