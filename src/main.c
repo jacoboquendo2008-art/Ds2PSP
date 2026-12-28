@@ -291,7 +291,7 @@ int main(void) {
             if (pad.Buttons & PSP_CTRL_DOWN) py -= 0.25f;
         }
 
-        float cam_x = px - fx * 3.2f, cam_y = py + 2.0f, cam_z = pz - fz * 3.2f;
+        float cam_x = px - fx * 1.6f, cam_y = py + 1.0f, cam_z = pz - fz * 1.6f;
         sceGuStart(GU_DIRECT, dlist);
         sceGuClearColor(map.hdr.fog_color);
         sceGuClearDepth(0);
