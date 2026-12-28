@@ -85,22 +85,23 @@ static void draw_ds2_hud(unsigned int buttons) {
         sceGuTexFlush();
         sceGuTexImage(0, 512, 256, 512, g_hud_tex);
 
-        /* Real cropped DS2 FE_HPgage_01, Soul_Gauge, and L_keyMenu */
-        hud_blit_quad(0.0f,   0.0f,   256.0f, 128.0f, 8.0f,   6.0f,   146.0f, 44.0f, 0xF0FFFFFFu);
-        hud_blit_quad(256.0f, 0.0f,   512.0f, 128.0f, 384.0f, 224.0f, 88.0f,  42.0f, 0xF0FFFFFFu);
-        hud_blit_quad(0.0f,   128.0f, 256.0f, 256.0f, 8.0f,   196.0f, 76.0f,  70.0f, 0xF0FFFFFFu);
-
-        if (g_equip_open) {
-            /* Real DS2 Item_manu_BG window from 99-febnd-dcx */
-            hud_blit_quad(256.0f, 128.0f, 512.0f, 256.0f, 108.0f, 56.0f, 264.0f, 148.0f, 0xECFFFFFFu);
-        }
+        /* Top-left cropped HP/Stamina bar frame */
+        hud_blit_quad(0.0f, 0.0f, 256.0f, 128.0f, 10.0f, 8.0f, 142.0f, 24.0f, 0xEEFFFFFFu);
+        /* Bottom-left 4 single DS2 slot frames arranged in a cross */
+        hud_blit_quad(0.0f, 128.0f, 256.0f, 256.0f, 34.0f, 194.0f, 22.0f, 24.0f, 0xEEFFFFFFu);
+        hud_blit_quad(0.0f, 128.0f, 256.0f, 256.0f, 10.0f, 218.0f, 22.0f, 24.0f, 0xEEFFFFFFu);
+        hud_blit_quad(0.0f, 128.0f, 256.0f, 256.0f, 58.0f, 218.0f, 22.0f, 24.0f, g_rh_slot ? 0xFFFFE0A0u : 0xEEFFFFFFu);
+        hud_blit_quad(0.0f, 128.0f, 256.0f, 256.0f, 34.0f, 242.0f, 22.0f, 24.0f, 0xEEFFFFFFu);
+        /* Bottom-right Soul gauge badge */
+        hud_blit_quad(256.0f, 0.0f, 512.0f, 128.0f, 404.0f, 236.0f, 64.0f, 26.0f, 0xEEFFFFFFu);
     }
 
     if (g_equip_open) {
         sceGuDisable(GU_TEXTURE_2D);
+        hud_fill_rect(128.0f, 62.0f, 224.0f, 130.0f, 0xCC14100Eu);
         for (int i = 0; i < 5; i++) {
-            uint32_t rc = (i == g_rh_slot) ? 0xAA6A92B4u : 0x441E1814u;
-            hud_fill_rect(128.0f, 78.0f + (float)i * 22.0f, 224.0f, 17.0f, rc);
+            uint32_t rc = (i == g_rh_slot) ? 0xB8587A9Cu : 0x44221C18u;
+            hud_fill_rect(140.0f, 74.0f + (float)i * 22.0f, 200.0f, 17.0f, rc);
         }
     }
 
