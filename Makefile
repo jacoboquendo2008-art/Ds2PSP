@@ -5,7 +5,7 @@ CFLAGS = -O2 -G0 -Wall
 CXXFLAGS = $(CFLAGS) -fno-exceptions -fno-rtti
 ASFLAGS = $(CFLAGS)
 
-LIBS = -lpspgu -lpspgum -lpspctrl -lpspdisplay -lpspge -lm
+LIBS = -lpspgu -lpspgum -lpspaudio -lpspctrl -lpspdisplay -lpspge -lm
 
 EXTRA_TARGETS = EBOOT.PBP
 PSP_EBOOT_TITLE = DS2 PSP POC
