@@ -21,6 +21,26 @@ PSP_HEAP_SIZE_KB(-2048);
 static unsigned int __attribute__((aligned(16))) dlist[262144];
 static int exit_request = 0;
 
+typedef struct {
+    uint32_t color;
+    float x, y, z;
+} __attribute__((aligned(4))) ColorVert;
+
+static ColorVert __attribute__((aligned(16))) player_box[36] = {
+    { 0xFFCC5533u, -0.22f, 0.00f,  0.16f }, { 0xFFCC5533u,  0.22f, 0.00f,  0.16f }, { 0xFFEE8855u,  0.22f, 1.10f,  0.16f },
+    { 0xFFCC5533u, -0.22f, 0.00f,  0.16f }, { 0xFFEE8855u,  0.22f, 1.10f,  0.16f }, { 0xFFEE8855u, -0.22f, 1.10f,  0.16f },
+    { 0xFF883322u,  0.22f, 0.00f, -0.16f }, { 0xFF883322u, -0.22f, 0.00f, -0.16f }, { 0xFFCC6644u, -0.22f, 1.10f, -0.16f },
+    { 0xFF883322u,  0.22f, 0.00f, -0.16f }, { 0xFFCC6644u, -0.22f, 1.10f, -0.16f }, { 0xFFCC6644u,  0.22f, 1.10f, -0.16f },
+    { 0xFFAA4028u, -0.22f, 0.00f, -0.16f }, { 0xFFAA4028u, -0.22f, 0.00f,  0.16f }, { 0xFFDD7044u, -0.22f, 1.10f,  0.16f },
+    { 0xFFAA4028u, -0.22f, 0.00f, -0.16f }, { 0xFFDD7044u, -0.22f, 1.10f,  0.16f }, { 0xFFDD7044u, -0.22f, 1.10f, -0.16f },
+    { 0xFFAA4028u,  0.22f, 0.00f,  0.16f }, { 0xFFAA4028u,  0.22f, 0.00f, -0.16f }, { 0xFFDD7044u,  0.22f, 1.10f, -0.16f },
+    { 0xFFAA4028u,  0.22f, 0.00f,  0.16f }, { 0xFFDD7044u,  0.22f, 1.10f, -0.16f }, { 0xFFDD7044u,  0.22f, 1.10f,  0.16f },
+    { 0xFFDDDDDDu, -0.22f, 1.10f,  0.16f }, { 0xFFDDDDDDu,  0.22f, 1.10f,  0.16f }, { 0xFFFFFFFFu,  0.22f, 1.10f, -0.16f },
+    { 0xFFDDDDDDu, -0.22f, 1.10f,  0.16f }, { 0xFFFFFFFFu,  0.22f, 1.10f, -0.16f }, { 0xFFFFFFFFu, -0.22f, 1.10f, -0.16f },
+    { 0xFF221111u, -0.22f, 0.00f, -0.16f }, { 0xFF221111u,  0.22f, 0.00f, -0.16f }, { 0xFF221111u,  0.22f, 0.00f,  0.16f },
+    { 0xFF221111u, -0.22f, 0.00f, -0.16f }, { 0xFF221111u,  0.22f, 0.00f,  0.16f }, { 0xFF221111u, -0.22f, 0.00f,  0.16f }
+};
+
 static ColorVert *player_verts = player_box;
 static uint32_t player_vert_count = 36;
 
@@ -42,25 +62,7 @@ static void load_player_mesh(const char *path) {
     fclose(fp);
 }
 
-typedef struct {
-    uint32_t color;
-    float x, y, z;
-} __attribute__((aligned(4))) ColorVert;
 
-static ColorVert __attribute__((aligned(16))) player_box[36] = {
-    { 0xFFCC5533u, -0.22f, 0.00f,  0.16f }, { 0xFFCC5533u,  0.22f, 0.00f,  0.16f }, { 0xFFEE8855u,  0.22f, 1.10f,  0.16f },
-    { 0xFFCC5533u, -0.22f, 0.00f,  0.16f }, { 0xFFEE8855u,  0.22f, 1.10f,  0.16f }, { 0xFFEE8855u, -0.22f, 1.10f,  0.16f },
-    { 0xFF883322u,  0.22f, 0.00f, -0.16f }, { 0xFF883322u, -0.22f, 0.00f, -0.16f }, { 0xFFCC6644u, -0.22f, 1.10f, -0.16f },
-    { 0xFF883322u,  0.22f, 0.00f, -0.16f }, { 0xFFCC6644u, -0.22f, 1.10f, -0.16f }, { 0xFFCC6644u,  0.22f, 1.10f, -0.16f },
-    { 0xFFAA4028u, -0.22f, 0.00f, -0.16f }, { 0xFFAA4028u, -0.22f, 0.00f,  0.16f }, { 0xFFDD7044u, -0.22f, 1.10f,  0.16f },
-    { 0xFFAA4028u, -0.22f, 0.00f, -0.16f }, { 0xFFDD7044u, -0.22f, 1.10f,  0.16f }, { 0xFFDD7044u, -0.22f, 1.10f, -0.16f },
-    { 0xFFAA4028u,  0.22f, 0.00f,  0.16f }, { 0xFFAA4028u,  0.22f, 0.00f, -0.16f }, { 0xFFDD7044u,  0.22f, 1.10f, -0.16f },
-    { 0xFFAA4028u,  0.22f, 0.00f,  0.16f }, { 0xFFDD7044u,  0.22f, 1.10f, -0.16f }, { 0xFFDD7044u,  0.22f, 1.10f,  0.16f },
-    { 0xFFDDDDDDu, -0.22f, 1.10f,  0.16f }, { 0xFFDDDDDDu,  0.22f, 1.10f,  0.16f }, { 0xFFFFFFFFu,  0.22f, 1.10f, -0.16f },
-    { 0xFFDDDDDDu, -0.22f, 1.10f,  0.16f }, { 0xFFFFFFFFu,  0.22f, 1.10f, -0.16f }, { 0xFFFFFFFFu, -0.22f, 1.10f, -0.16f },
-    { 0xFF221111u, -0.22f, 0.00f, -0.16f }, { 0xFF221111u,  0.22f, 0.00f, -0.16f }, { 0xFF221111u,  0.22f, 0.00f,  0.16f },
-    { 0xFF221111u, -0.22f, 0.00f, -0.16f }, { 0xFF221111u,  0.22f, 0.00f,  0.16f }, { 0xFF221111u, -0.22f, 0.00f,  0.16f }
-};
 
 typedef struct {
     uint8_t *raw;
