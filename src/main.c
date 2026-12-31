@@ -427,7 +427,7 @@ int main(void) {
     LoadedMap map;
     memset(&map, 0, sizeof(map));
     unload_pmap_raw((void **)&map.raw, &map, sizeof(map));
-    const char *start_map = "assets/m10_02_opening.pmap";
+    const char *start_map = "assets/m10_02_path.pmap";
     if (!load_map(start_map, &map)) {
         pspDebugScreenPrintf("ERROR: Failed to load PMAP v2 %s\n", start_map);
         sceKernelDelayThread(5000000);
