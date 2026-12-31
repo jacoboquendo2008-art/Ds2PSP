@@ -168,7 +168,7 @@ def main():
         keep = (dist <= 15.0) | (area >= 0.012)
         if not np.any(keep):
             continue
-        tv_k, tuv_k = tv[keep], tuv[keep]
+        tv_k, tuv_k, area_k = tv[keep], tuv[keep], area[keep]
         cen_key = np.round(tv_k.mean(axis=1) * 8.0).astype(np.int64)
         _, u = np.unique(cen_key, axis=0, return_index=True)
         take = u[:near_cap - near_total]
@@ -184,7 +184,7 @@ def main():
         keep = area >= 0.008
         if not np.any(keep):
             continue
-        tv_k, tuv_k = tv[keep], tuv[keep]
+        tv_k, tuv_k, area_k = tv[keep], tuv[keep], area[keep]
         cen = tv_k.mean(axis=1)
         rel = cen - g_pt
         along = rel[:, 0] * float(fwd[0]) + rel[:, 2] * float(fwd[2])
@@ -193,7 +193,7 @@ def main():
         for k in range(6):
             m = sidx == k
             if np.any(m):
-                path_slices[k].append((tv_k[m], tuv_k[m], area[m], tid))
+                path_slices[k].append((tv_k[m], tuv_k[m], area_k[m], tid))
 
     per_slice = 38000 // 6
     far_total = 0
