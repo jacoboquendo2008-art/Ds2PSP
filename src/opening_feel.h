@@ -1,8 +1,9 @@
 #pragma once
+#include <pspkernel.h>
+#include <pspaudio.h>
 #include <pspgu.h>
-#include <pspdebug.h>
-#include <pspctrl.h>
 #include <stdint.h>
+#include <stdio.h>
 
 typedef struct {
     uint32_t color;
@@ -10,6 +11,39 @@ typedef struct {
 } __attribute__((aligned(4))) FeelVert;
 
 static uint32_t g_zone_banner_frames = 210u;
+static int g_amb_started = 0;
+
+static int amb_audio_thread(SceSize args, void *argp) {
+    (void)args;
+    (void)argp;
+    FILE *fp = fopen("assets/m10_02_amb.pcm", "rb");
+    if (!fp) return 0;
+
+    const int samples = 1024;
+    static short __attribute__((aligned(64))) pcm_buf[1024 * 2];
+    int ch = sceAudioChReserve(PSP_AUDIO_NEXT_CHANNEL, samples, PSP_AUDIO_FORMAT_STEREO);
+    if (ch < 0) {
+        fclose(fp);
+        return 0;
+    }
+
+    for (;;) {
+        size_t got = fread(pcm_buf, sizeof(short) * 2, (size_t)samples, fp);
+        if (got < (size_t)samples) {
+            fseek(fp, 0, SEEK_SET);
+            if (got == 0) continue;
+        }
+        sceAudioOutputPannedBlocking(ch, 0x4800, 0x4800, pcm_buf);
+    }
+    return 0;
+}
+
+static void start_m10_02_ambience(void) {
+    if (g_amb_started) return;
+    g_amb_started = 1;
+    SceUID th = sceKernelCreateThread("m10_02_amb", amb_audio_thread, 0x18, 0x4000, 0, NULL);
+    if (th >= 0) sceKernelStartThread(th, 0, NULL);
+}
 
 static void feel_rect(float x, float y, float w, float h, uint32_t abgr) {
     FeelVert *v = (FeelVert *)sceGuGetMemory(2 * sizeof(FeelVert));
@@ -19,6 +53,8 @@ static void feel_rect(float x, float y, float w, float h, uint32_t abgr) {
 }
 
 static void draw_opening_banner_and_prompt(int near_hut, int hut_done) {
+    start_m10_02_ambience();
+
     sceGuDisable(GU_TEXTURE_2D);
     sceGuDisable(GU_DEPTH_TEST);
     sceGuDisable(GU_FOG);
