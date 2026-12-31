@@ -13,6 +13,7 @@
 #include "equip_hud.h"
 #include "player_anim.h"
 #include "char_create.h"
+#include "opening_feel.h"
 #include "title_audio.h"
 
 PSP_MODULE_INFO("DS2PSP_POC", 0, 1, 0);
@@ -586,13 +587,12 @@ int main(void) {
             }
         }
         static int g_hut_cc_done = 0;
-        if (!g_hut_cc_done) {
-            float hdx = px - (-55.22f);
-            float hdz = pz - (-4.61f);
-            if (hdx * hdx + hdz * hdz <= 36.0f) {
-                g_hut_cc_done = 1;
-                run_char_creation(&fbp0, &fbp1);
-            }
+        float hdx = px - (-55.22f);
+        float hdz = pz - (-4.61f);
+        int g_near_hut = (hdx * hdx + hdz * hdz <= 36.0f);
+        if (!g_hut_cc_done && g_near_hut && (pad.Buttons & PSP_CTRL_CROSS)) {
+            g_hut_cc_done = 1;
+            run_char_creation(&fbp0, &fbp1);
         }
         update_player_anim(player_tex_verts, 5394u, &pad);
         if (player_tex_verts && player_tex) {
@@ -611,6 +611,7 @@ int main(void) {
         } else {
             sceGumDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 36, 0, player_box);
         }
+        draw_opening_banner_and_prompt(g_near_hut, g_hut_cc_done);
         draw_ds2_hud(pad.Buttons);
         sceGuFinish();
         sceGuSync(0, 0);
