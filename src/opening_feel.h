@@ -3,6 +3,7 @@
 #include <pspaudio.h>
 #include <pspdebug.h>
 #include <pspgu.h>
+#include <malloc.h>
 #include <stdint.h>
 #include <stdio.h>
 
@@ -11,9 +12,18 @@ typedef struct {
     float x, y, z;
 } __attribute__((aligned(4))) FeelVert;
 
+typedef struct {
+    float u, v;
+    uint32_t color;
+    float x, y, z;
+} __attribute__((aligned(4))) FeelTexVert;
+
 static uint32_t g_zone_banner_frames = 210u;
+static uint32_t g_hut_scene_frames = 0u;
 static int g_amb_started = 0;
 static int g_hut_voice_played = 0;
+static int g_prompt_tried = 0;
+static uint8_t *g_prompt_tex = NULL;
 
 static int amb_audio_thread(SceSize args, void *argp) {
     (void)args;
@@ -74,8 +84,28 @@ static void start_m10_02_ambience(void) {
 static void trigger_hut_voice(void) {
     if (g_hut_voice_played) return;
     g_hut_voice_played = 1;
+    g_hut_scene_frames = 240u;
     SceUID th = sceKernelCreateThread("hut_voice", hut_voice_thread, 0x17, 0x4000, 0, NULL);
     if (th >= 0) sceKernelStartThread(th, 0, NULL);
+}
+
+static void load_prompt_icon(void) {
+    if (g_prompt_tried) return;
+    g_prompt_tried = 1;
+    FILE *fp = fopen("assets/prompt_x.bin", "rb");
+    if (!fp) return;
+    uint32_t hdr[4];
+    if (fread(hdr, 4, 4, fp) == 4 && hdr[0] == 0x58505344u && hdr[2] == 64u && hdr[3] == 64u) {
+        size_t bytes = 64u * 64u * 4u;
+        g_prompt_tex = (uint8_t *)memalign(16, bytes);
+        if (g_prompt_tex && fread(g_prompt_tex, 1, bytes, fp) == bytes) {
+            sceKernelDcacheWritebackInvalidateAll();
+        } else if (g_prompt_tex) {
+            free(g_prompt_tex);
+            g_prompt_tex = NULL;
+        }
+    }
+    fclose(fp);
 }
 
 static void feel_rect(float x, float y, float w, float h, uint32_t abgr) {
@@ -85,8 +115,23 @@ static void feel_rect(float x, float y, float w, float h, uint32_t abgr) {
     sceGuDrawArray(GU_SPRITES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D, 2, 0, v);
 }
 
+static void feel_icon(float x, float y, float w, float h) {
+    if (!g_prompt_tex) return;
+    sceGuEnable(GU_TEXTURE_2D);
+    sceGuTexMode(GU_PSM_8888, 0, 0, 0);
+    sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
+    sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+    sceGuTexFlush();
+    sceGuTexImage(0, 64, 64, 64, g_prompt_tex);
+    FeelTexVert *v = (FeelTexVert *)sceGuGetMemory(2 * sizeof(FeelTexVert));
+    v[0].u = 0.0f;  v[0].v = 0.0f;  v[0].color = 0xFFFFFFFFu; v[0].x = x;     v[0].y = y;     v[0].z = 0.0f;
+    v[1].u = 64.0f; v[1].v = 64.0f; v[1].color = 0xFFFFFFFFu; v[1].x = x + w; v[1].y = y + h; v[1].z = 0.0f;
+    sceGuDrawArray(GU_SPRITES, GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D, 2, 0, v);
+}
+
 static void draw_opening_banner_and_prompt(int near_hut, int hut_done) {
     start_m10_02_ambience();
+    load_prompt_icon();
     if (hut_done && !g_hut_voice_played) {
         trigger_hut_voice();
     }
@@ -102,12 +147,19 @@ static void draw_opening_banner_and_prompt(int near_hut, int hut_done) {
         pspDebugScreenSetXY(26, 15);
         pspDebugScreenPrintf("Things Betwixt");
         g_zone_banner_frames--;
+    } else if (g_hut_scene_frames > 0u) {
+        feel_rect(0.0f, 0.0f, 480.0f, 28.0f, 0xFF000000u);
+        feel_rect(0.0f, 224.0f, 480.0f, 48.0f, 0xFF000000u);
+        pspDebugScreenSetXY(12, 29);
+        pspDebugScreenPrintf("All people come here, for the same reason.");
+        g_hut_scene_frames--;
     } else if (near_hut && !hut_done) {
-        feel_rect(156.0f, 204.0f, 168.0f, 22.0f, 0xCC100C0Au);
-        feel_rect(156.0f, 204.0f, 168.0f, 1.0f,  0xDD7A98B4u);
-        feel_rect(156.0f, 225.0f, 168.0f, 1.0f,  0xDD7A98B4u);
-        pspDebugScreenSetXY(24, 26);
-        pspDebugScreenPrintf("[X] SPEAK");
+        feel_rect(152.0f, 204.0f, 176.0f, 22.0f, 0xCC100C0Au);
+        feel_rect(152.0f, 204.0f, 176.0f, 1.0f,  0xDD7A98B4u);
+        feel_rect(152.0f, 225.0f, 176.0f, 1.0f,  0xDD7A98B4u);
+        feel_icon(162.0f, 207.0f, 16.0f, 16.0f);
+        pspDebugScreenSetXY(25, 26);
+        pspDebugScreenPrintf("OPEN DOOR");
     }
 
     sceGuDisable(GU_BLEND);
