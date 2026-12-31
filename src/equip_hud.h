@@ -127,4 +127,6 @@ static void draw_ds2_hud(unsigned int buttons) {
 
     sceGuDisable(GU_BLEND);
     sceGuEnable(GU_DEPTH_TEST);
+    sceGuFog(14.0f, 52.0f, 0xFF1A1810u);
+    sceGuEnable(GU_FOG);
 }

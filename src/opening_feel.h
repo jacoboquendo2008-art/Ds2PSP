@@ -78,4 +78,5 @@ static void draw_opening_banner_and_prompt(int near_hut, int hut_done) {
     sceGuDisable(GU_BLEND);
     sceGuEnable(GU_TEXTURE_2D);
     sceGuEnable(GU_DEPTH_TEST);
+    sceGuEnable(GU_FOG);
 }

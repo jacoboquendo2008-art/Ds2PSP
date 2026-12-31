@@ -156,58 +156,21 @@ def main():
         if np.any(fm):
             col_chunks.append(tv[fm].reshape(-1).astype("<f4").tobytes())
 
-    # 1) Keep gazebo medallion, pillars, and vines (skip tiny distant grass slivers that tank FPS)
+    # Uncapped: keep every unique triangle in near_tris (gazebo ring) and far_tris (walkway -> hut)
     near_total = 0
-    near_cap = 26000
     for tv, tuv, tid in near_tris:
-        if near_total >= near_cap:
-            break
-        cr = np.cross(tv[:, 1] - tv[:, 0], tv[:, 2] - tv[:, 0])
-        area = 0.5 * np.linalg.norm(cr, axis=1)
-        dist = np.linalg.norm(tv.mean(axis=1) - g_pt, axis=1)
-        keep = (dist <= 15.0) | (area >= 0.012)
-        if not np.any(keep):
-            continue
-        tv_k, tuv_k, area_k = tv[keep], tuv[keep], area[keep]
-        cen_key = np.round(tv_k.mean(axis=1) * 8.0).astype(np.int64)
+        cen_key = np.round(tv.mean(axis=1) * 10.0).astype(np.int64)
         _, u = np.unique(cen_key, axis=0, return_index=True)
-        take = u[:near_cap - near_total]
-        if len(take) > 0:
-            push_group(tv_k[take], tuv_k[take], tid)
-            near_total += len(take)
+        push_group(tv[u], tuv[u], tid)
+        near_total += len(u)
 
-    # 2) Reserve 38,000 tris evenly across 6 slices from gazebo edge -> bridge -> Old Fire Keepers' hut
-    path_slices = [[] for _ in range(6)]
-    for tv, tuv, tid in far_tris:
-        cr = np.cross(tv[:, 1] - tv[:, 0], tv[:, 2] - tv[:, 0])
-        area = 0.5 * np.linalg.norm(cr, axis=1)
-        keep = area >= 0.008
-        if not np.any(keep):
-            continue
-        tv_k, tuv_k, area_k = tv[keep], tuv[keep], area[keep]
-        cen = tv_k.mean(axis=1)
-        rel = cen - g_pt
-        along = rel[:, 0] * float(fwd[0]) + rel[:, 2] * float(fwd[2])
-        t_norm = np.clip((along - 12.0) / max(seg_len + 25.0, 1.0), 0.0, 0.9999)
-        sidx = (t_norm * 6.0).astype(np.int32)
-        for k in range(6):
-            m = sidx == k
-            if np.any(m):
-                path_slices[k].append((tv_k[m], tuv_k[m], area_k[m], tid))
-
-    per_slice = 38000 // 6
     far_total = 0
-    for k in range(6):
-        got = 0
-        for tv_k, tuv_k, ar_k, tid in path_slices[k]:
-            if got >= per_slice:
-                break
-            order = np.argsort(-ar_k)[:per_slice - got]
-            if len(order) > 0:
-                push_group(tv_k[order], tuv_k[order], tid)
-                got += len(order)
-                far_total += len(order)
-    print(f"Path slices packed: gazebo={near_total} tris, walkway_to_hut={far_total} tris")
+    for tv, tuv, tid in far_tris:
+        cen_key = np.round(tv.mean(axis=1) * 10.0).astype(np.int64)
+        _, u = np.unique(cen_key, axis=0, return_index=True)
+        push_group(tv[u], tuv[u], tid)
+        far_total += len(u)
+    print(f"Uncapped packed: gazebo={near_total} tris, walkway_to_hut={far_total} tris")
 
     vbuf, bbuf, cursor = bytearray(), bytearray(), 0
     for tid in range(len(tex_order)):
