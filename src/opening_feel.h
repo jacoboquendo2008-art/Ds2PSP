@@ -63,10 +63,9 @@ static void draw_opening_banner_and_prompt(int near_hut, int hut_done) {
     sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
 
     if (g_zone_banner_frames > 0u) {
-        feel_rect(96.0f, 112.0f, 288.0f, 36.0f, 0xCC0A0808u);
-        feel_rect(120.0f, 142.0f, 240.0f, 1.0f, 0xDD6A8EA8u);
+        feel_rect(112.0f, 134.0f, 256.0f, 1.0f, 0xCC9EA8A6u);
         pspDebugScreenSetXY(26, 15);
-        pspDebugScreenPrintf("THINGS BETWIXT");
+        pspDebugScreenPrintf("Things Betwixt");
         g_zone_banner_frames--;
     } else if (near_hut && !hut_done) {
         feel_rect(156.0f, 204.0f, 168.0f, 22.0f, 0xCC100C0Au);
