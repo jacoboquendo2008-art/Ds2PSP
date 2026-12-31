@@ -13,6 +13,7 @@ typedef struct {
 
 static uint32_t g_zone_banner_frames = 210u;
 static int g_amb_started = 0;
+static int g_hut_voice_played = 0;
 
 static int amb_audio_thread(SceSize args, void *argp) {
     (void)args;
@@ -39,10 +40,41 @@ static int amb_audio_thread(SceSize args, void *argp) {
     return 0;
 }
 
+static int hut_voice_thread(SceSize args, void *argp) {
+    (void)args;
+    (void)argp;
+    FILE *fp = fopen("assets/hut_voice.pcm", "rb");
+    if (!fp) return 0;
+
+    const int samples = 1024;
+    static short __attribute__((aligned(64))) v_buf[1024 * 2];
+    int ch = sceAudioChReserve(PSP_AUDIO_NEXT_CHANNEL, samples, PSP_AUDIO_FORMAT_STEREO);
+    if (ch >= 0) {
+        for (;;) {
+            size_t got = fread(v_buf, sizeof(short) * 2, (size_t)samples, fp);
+            if (got == 0) break;
+            if (got < (size_t)samples) {
+                for (size_t i = got * 2u; i < (size_t)samples * 2u; ++i) v_buf[i] = 0;
+            }
+            sceAudioOutputPannedBlocking(ch, 0x7000, 0x7000, v_buf);
+        }
+        sceAudioChRelease(ch);
+    }
+    fclose(fp);
+    return 0;
+}
+
 static void start_m10_02_ambience(void) {
     if (g_amb_started) return;
     g_amb_started = 1;
     SceUID th = sceKernelCreateThread("m10_02_amb", amb_audio_thread, 0x18, 0x4000, 0, NULL);
+    if (th >= 0) sceKernelStartThread(th, 0, NULL);
+}
+
+static void trigger_hut_voice(void) {
+    if (g_hut_voice_played) return;
+    g_hut_voice_played = 1;
+    SceUID th = sceKernelCreateThread("hut_voice", hut_voice_thread, 0x17, 0x4000, 0, NULL);
     if (th >= 0) sceKernelStartThread(th, 0, NULL);
 }
 
@@ -55,6 +87,9 @@ static void feel_rect(float x, float y, float w, float h, uint32_t abgr) {
 
 static void draw_opening_banner_and_prompt(int near_hut, int hut_done) {
     start_m10_02_ambience();
+    if (hut_done && !g_hut_voice_played) {
+        trigger_hut_voice();
+    }
 
     sceGuDisable(GU_TEXTURE_2D);
     sceGuDisable(GU_DEPTH_TEST);
