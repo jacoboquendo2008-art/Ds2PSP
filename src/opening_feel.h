@@ -1,6 +1,7 @@
 #pragma once
 #include <pspkernel.h>
 #include <pspaudio.h>
+#include <pspdebug.h>
 #include <pspgu.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -62,21 +63,17 @@ static void draw_opening_banner_and_prompt(int near_hut, int hut_done) {
     sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
 
     if (g_zone_banner_frames > 0u) {
-        uint32_t alpha = 0xD0u;
-        if (g_zone_banner_frames > 180u) {
-            alpha = ((210u - g_zone_banner_frames) * 0xD0u) / 30u;
-        } else if (g_zone_banner_frames < 45u) {
-            alpha = (g_zone_banner_frames * 0xD0u) / 45u;
-        }
-        uint32_t bg   = (alpha << 24) | 0x000A0808u;
-        uint32_t line = (alpha << 24) | 0x006A8EA8u;
-        feel_rect(60.0f, 114.0f, 360.0f, 38.0f, bg);
-        feel_rect(90.0f, 146.0f, 300.0f, 1.0f,  line);
+        feel_rect(96.0f, 112.0f, 288.0f, 36.0f, 0xCC0A0808u);
+        feel_rect(120.0f, 142.0f, 240.0f, 1.0f, 0xDD6A8EA8u);
+        pspDebugScreenSetXY(26, 15);
+        pspDebugScreenPrintf("THINGS BETWIXT");
         g_zone_banner_frames--;
     } else if (near_hut && !hut_done) {
-        feel_rect(170.0f, 208.0f, 140.0f, 22.0f, 0xCC100C0Au);
-        feel_rect(170.0f, 208.0f, 140.0f, 1.0f,  0xDD7A98B4u);
-        feel_rect(170.0f, 229.0f, 140.0f, 1.0f,  0xDD7A98B4u);
+        feel_rect(156.0f, 204.0f, 168.0f, 22.0f, 0xCC100C0Au);
+        feel_rect(156.0f, 204.0f, 168.0f, 1.0f,  0xDD7A98B4u);
+        feel_rect(156.0f, 225.0f, 168.0f, 1.0f,  0xDD7A98B4u);
+        pspDebugScreenSetXY(24, 26);
+        pspDebugScreenPrintf("[X] SPEAK");
     }
 
     sceGuDisable(GU_BLEND);
