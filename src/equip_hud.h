@@ -100,19 +100,19 @@ static void draw_ds2_hud(unsigned int buttons) {
     if (g_hud_tex) {
         sceGuTexFlush();
         sceGuTexImage(0, 512, 256, 512, g_hud_tex);
-        hud_blit_quad(0.0f, 0.0f, 256.0f, 128.0f, 10.0f, 8.0f, 142.0f, 24.0f, 0xEEFFFFFFu);
-        hud_blit_quad(0.0f, 128.0f, 256.0f, 256.0f, 34.0f, 194.0f, 22.0f, 24.0f, 0xEEFFFFFFu);
-        hud_blit_quad(0.0f, 128.0f, 256.0f, 256.0f, 10.0f, 218.0f, 22.0f, 24.0f, 0xEEFFFFFFu);
-        hud_blit_quad(0.0f, 128.0f, 256.0f, 256.0f, 58.0f, 218.0f, 22.0f, 24.0f, 0xEEFFFFFFu);
-        hud_blit_quad(0.0f, 128.0f, 256.0f, 256.0f, 34.0f, 242.0f, 22.0f, 24.0f, 0xEEFFFFFFu);
-        hud_blit_quad(256.0f, 0.0f, 512.0f, 128.0f, 404.0f, 236.0f, 64.0f, 26.0f, 0xEEFFFFFFu);
+        hud_blit_quad(0.0f, 0.0f, 256.0f, 128.0f, 12.0f, 10.0f, 148.0f, 22.0f, 0xF5FFFFFFu);
+        hud_blit_quad(0.0f, 128.0f, 256.0f, 256.0f, 38.0f, 178.0f, 26.0f, 30.0f, 0xF2FFFFFFu);
+        hud_blit_quad(0.0f, 128.0f, 256.0f, 256.0f, 10.0f, 208.0f, 26.0f, 30.0f, 0xF2FFFFFFu);
+        hud_blit_quad(0.0f, 128.0f, 256.0f, 256.0f, 66.0f, 208.0f, 26.0f, 30.0f, 0xF2FFFFFFu);
+        hud_blit_quad(0.0f, 128.0f, 256.0f, 256.0f, 38.0f, 236.0f, 26.0f, 30.0f, 0xF2FFFFFFu);
+        hud_blit_quad(256.0f, 0.0f, 512.0f, 128.0f, 396.0f, 236.0f, 72.0f, 26.0f, 0xF2FFFFFFu);
     }
 
     if (g_wicon_tex) {
         float u0 = (float)(g_rh_slot % 6) * 64.0f;
         sceGuTexFlush();
         sceGuTexImage(0, 512, 64, 512, g_wicon_tex);
-        hud_blit_quad(u0, 0.0f, u0 + 64.0f, 64.0f, 60.0f, 221.0f, 18.0f, 18.0f, 0xFFFFFFFFu);
+        hud_blit_quad(u0, 0.0f, u0 + 64.0f, 64.0f, 69.0f, 213.0f, 20.0f, 20.0f, 0xFFFFFFFFu);
     }
 
     if (g_equip_open && g_smenu_tex) {
