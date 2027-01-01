@@ -587,8 +587,8 @@ int main(void) {
             }
         }
         static int g_hut_cc_done = 0;
-        float hdx = px - (-54.40f);
-        float hdz = pz - (-4.43f);
+        float hdx = px - (-62.12f);
+        float hdz = pz - (1.14f);
         int g_near_hut = (hdx * hdx + hdz * hdz <= 16.0f);
         if (!g_hut_cc_done && g_near_hut && (pad.Buttons & PSP_CTRL_CROSS)) {
             g_hut_cc_done = 1;
