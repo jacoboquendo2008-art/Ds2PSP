@@ -320,7 +320,7 @@ static int run_title_screen(void **fbp0, void **fbp1, int has_save) {
                 sel = (sel + 1) % 4;
                 if (sel == 0 && !has_save) sel = 1;
             }
-            if (pr & PSP_CTRL_CIRCLE) { st = 0; cd = 10; }
+            if (pr & PSP_CTRL_RIGHT) { st = 0; cd = 10; }
             if (pr & (PSP_CTRL_CROSS | PSP_CTRL_START)) {
                 if (sel == 0 && has_save) { if (title_ui) { free(title_ui); title_ui = NULL; } return 0; }
                 if (sel == 1)             { if (title_ui) { free(title_ui); title_ui = NULL; } return 1; }
@@ -341,12 +341,12 @@ static int run_title_screen(void **fbp0, void **fbp1, int has_save) {
                     st = 1; cd = 10;
                 }
             }
-            if (pr & (PSP_CTRL_CIRCLE | PSP_CTRL_START)) {
+            if (pr & (PSP_CTRL_RIGHT | PSP_CTRL_START)) {
                 save_settings("assets/settings.cfg");
                 st = 1; cd = 10;
             }
         } else if (st == 3) {
-            if (pr & (PSP_CTRL_CIRCLE | PSP_CTRL_CROSS | PSP_CTRL_START)) {
+            if (pr & (PSP_CTRL_RIGHT | PSP_CTRL_CROSS | PSP_CTRL_START)) {
                 st = 1; cd = 10;
             }
         }
@@ -487,8 +487,8 @@ int main(void) {
             vy = 0.0f;
         }
         prev_buttons = pad.Buttons;
-        if (pad.Buttons & (PSP_CTRL_LTRIGGER | PSP_CTRL_SQUARE)) cam_yaw += g_inv_x ? -0.045f : 0.045f;
-        if (pad.Buttons & (PSP_CTRL_RTRIGGER | PSP_CTRL_CIRCLE)) cam_yaw -= g_inv_x ? -0.045f : 0.045f;
+        if (pad.Buttons & (PSP_CTRL_LEFT)) cam_yaw += g_inv_x ? -0.045f : 0.045f;
+        if (pad.Buttons & (PSP_CTRL_RIGHT)) cam_yaw -= g_inv_x ? -0.045f : 0.045f;
 
         float ax = ((int)pad.Lx - 128) / 128.0f;
         float ay = ((int)pad.Ly - 128) / 128.0f;
