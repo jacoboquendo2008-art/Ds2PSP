@@ -14,7 +14,7 @@ def main():
     tex_dir = r"C:\ds2_raw\m10_02_tex"
     out_path = r"C:\dev\ds2psp\assets\m10_02_fulltex.pmap"
     tex_size = 128
-    max_tris = 210000
+    max_tris = 260000
 
     parts = base.parse_msb(os.path.join(zone_dir, "m10_02_00_00.msb"))
     flvs = {
@@ -64,8 +64,6 @@ def main():
                     if st and not st.endswith(("_n", "_s", "_r", "_m")):
                         stem = st
                         break
-                if stem in ("tree_03_d", "leaf_00_d"):
-                    continue
                 pos = np.nan_to_num(np.asarray(v["position"], dtype=np.float64)[:, :3], nan=0.0)
                 uv = (
                     np.nan_to_num(np.asarray(v["uv_0"], dtype=np.float64)[:, :2], nan=0.0)
@@ -136,9 +134,16 @@ def main():
     all_tid = np.concatenate(chunks_tid)
     all_dist = np.concatenate(chunks_dist)
 
-    cen_key = np.round(all_tv.mean(axis=1) * 8.0).astype(np.int64)
-    _, uniq = np.unique(cen_key, axis=0, return_index=True)
-    sel = uniq[np.argsort(all_dist[uniq])[:max_tris]]
+    all_cen = all_tv.mean(axis=1)
+    gz_exact = np.nonzero(np.linalg.norm(all_cen - g_pt, axis=1) <= 15.0)[0]
+    outside = np.nonzero(np.linalg.norm(all_cen - g_pt, axis=1) > 15.0)[0]
+    out_key = np.round(all_cen[outside] * 8.0).astype(np.int64)
+    _, u_rel = np.unique(out_key, axis=0, return_index=True)
+    out_uniq = outside[u_rel]
+    rest_cap = max(0, max_tris - len(gz_exact))
+    rest_pick = out_uniq[np.argsort(all_dist[out_uniq])[:rest_cap]]
+    sel = np.concatenate([gz_exact, rest_pick])
+    print(f'Gazebo exact verbatim tris (r<=15): {len(gz_exact)} | corridor tris: {len(rest_pick)}')
 
     v_dtype = np.dtype([("u", "<f4"), ("v", "<f4"), ("c", "<u4"), ("x", "<f4"), ("y", "<f4"), ("z", "<f4")])
     sun = np.array([0.35, 0.82, 0.45], dtype=np.float32)

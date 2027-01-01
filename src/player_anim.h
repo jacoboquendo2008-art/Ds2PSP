@@ -1,69 +1,105 @@
 #pragma once
 #include <pspkernel.h>
 #include <pspctrl.h>
-#include <malloc.h>
 #include <stdint.h>
 #include <stdio.h>
-#include "pmap_format.h"
+#include <stdlib.h>
+#include <string.h>
 
+static float *g_panm_frames = NULL;
+static uint32_t g_panm_nframes = 0u;
+static uint32_t g_panm_nverts = 0u;
 static int g_panm_tried = 0;
-static uint32_t g_panm_frames = 0;
-static uint32_t g_panm_verts = 0;
-static float *g_panm_data = NULL;
-static uint32_t g_panm_tick = 0;
-static int g_panm_attack_timer = 0;
 
-static void update_player_anim(PmapVertex *verts, uint32_t vert_count, const SceCtrlData *pad) {
-    if (!verts || vert_count == 0) return;
-    if (!g_panm_tried) {
-        g_panm_tried = 1;
-        FILE *fp = fopen("assets/player_anim.panm", "rb");
-        if (fp) {
-            uint32_t hdr[4];
-            if (fread(hdr, 4, 4, fp) == 4 && hdr[0] == 0x4D4E4150u && hdr[1] == 1u &&
-                hdr[2] >= 16u && hdr[3] > 0u) {
-                size_t count = (size_t)hdr[2] * (size_t)hdr[3] * 3u;
-                float *buf = (float *)memalign(16, count * sizeof(float));
-                if (buf && fread(buf, sizeof(float), count, fp) == count) {
-                    g_panm_frames = hdr[2];
-                    g_panm_verts = hdr[3];
-                    g_panm_data = buf;
-                } else if (buf) {
-                    free(buf);
-                }
-            }
-            fclose(fp);
+static uint32_t g_panm_tick = 0u;
+static uint32_t g_circle_hold = 0u;
+static int g_roll_timer = 0;
+static int g_item_timer = 0;
+static int g_atk_timer = 0;
+static unsigned int g_prev_anim_btns = 0u;
+
+static void ensure_panm_loaded(void) {
+    if (g_panm_tried) return;
+    g_panm_tried = 1;
+    FILE *fp = fopen("assets/player_anim.panm", "rb");
+    if (!fp) return;
+    uint32_t hdr[4];
+    if (fread(hdr, 4, 4, fp) == 4 && hdr[0] == 0x4D4E4150u && hdr[2] > 0u && hdr[3] > 0u) {
+        size_t floats = (size_t)hdr[2] * (size_t)hdr[3] * 3u;
+        g_panm_frames = (float *)malloc(floats * sizeof(float));
+        if (g_panm_frames && fread(g_panm_frames, sizeof(float), floats, fp) == floats) {
+            g_panm_nframes = hdr[2];
+            g_panm_nverts = hdr[3];
+        } else if (g_panm_frames) {
+            free(g_panm_frames);
+            g_panm_frames = NULL;
         }
     }
-    if (!g_panm_data) return;
+    fclose(fp);
+}
 
-    if ((pad->Buttons & PSP_CTRL_SQUARE) && g_panm_attack_timer == 0) {
-        g_panm_attack_timer = 20;
+static void update_player_anim(void *player_verts, uint32_t vert_count, const SceCtrlData *pad) {
+    ensure_panm_loaded();
+    if (!g_panm_frames || !player_verts || !pad || vert_count != g_panm_nverts) return;
+
+    unsigned int btns = pad->Buttons;
+    unsigned int pressed = btns & ~g_prev_anim_btns;
+    unsigned int released = ~btns & g_prev_anim_btns;
+    g_prev_anim_btns = btns;
+
+    /* Circle: hold >= 14 frames = sprint cycle; quick tap release = dodge roll */
+    if (btns & PSP_CTRL_CIRCLE) {
+        g_circle_hold++;
+    } else {
+        if ((released & PSP_CTRL_CIRCLE) && g_circle_hold > 0u && g_circle_hold < 14u && g_roll_timer <= 0) {
+            g_roll_timer = 20;
+        }
+        g_circle_hold = 0u;
     }
 
-    int dx = (int)pad->Lx - 128;
-    int dy = (int)pad->Ly - 128;
-    int moving = (dx * dx + dy * dy) > (24 * 24);
+    /* Square: use item gesture */
+    if ((pressed & PSP_CTRL_SQUARE) && g_item_timer <= 0 && g_roll_timer <= 0) {
+        g_item_timer = 24;
+    }
 
-    uint32_t frame = 0;
-    if (g_panm_attack_timer > 0) {
-        uint32_t step = (uint32_t)((20 - g_panm_attack_timer) / 5);
+    /* R trigger: right-hand attack swing */
+    if ((pressed & PSP_CTRL_RTRIGGER) && g_atk_timer <= 0 && g_roll_timer <= 0) {
+        g_atk_timer = 16;
+    }
+
+    int moving = (abs((int)pad->Lx - 128) > 22) || (abs((int)pad->Ly - 128) > 22);
+    int sprinting = moving && (g_circle_hold >= 14u);
+
+    uint32_t fidx = 0u;
+    if (g_roll_timer > 0) {
+        uint32_t step = (uint32_t)((20 - g_roll_timer) / 5);
         if (step > 3u) step = 3u;
-        frame = 12u + step;
-        g_panm_attack_timer--;
+        fidx = 8u + step;
+        g_roll_timer--;
+    } else if (g_atk_timer > 0) {
+        fidx = (g_atk_timer > 8) ? 14u : 15u;
+        g_atk_timer--;
+    } else if (g_item_timer > 0) {
+        fidx = (g_item_timer > 12) ? 12u : 13u;
+        g_item_timer--;
     } else if (moving) {
-        frame = 4u + ((g_panm_tick / 4u) % 8u);
+        uint32_t div = sprinting ? 3u : 6u;
+        fidx = 4u + ((g_panm_tick / div) % 4u);
     } else {
-        frame = (g_panm_tick / 15u) % 4u;
+        fidx = (g_panm_tick / 14u) % 4u;
     }
     g_panm_tick++;
 
-    uint32_t n = (g_panm_verts < vert_count) ? g_panm_verts : vert_count;
-    const float *src = g_panm_data + (size_t)frame * (size_t)g_panm_verts * 3u;
-    for (uint32_t i = 0; i < n; i++) {
-        verts[i].x = src[i * 3u + 0u];
-        verts[i].y = src[i * 3u + 1u];
-        verts[i].z = src[i * 3u + 2u];
+    if (fidx >= g_panm_nframes) fidx = 0u;
+    const float *src = g_panm_frames + (size_t)fidx * (size_t)g_panm_nverts * 3u;
+
+    /* Copy XYZ into the trailing 3 floats of each 24-byte (u, v, color, x, y, z) vertex */
+    uint8_t *dst = (uint8_t *)player_verts;
+    for (uint32_t i = 0; i < vert_count; ++i) {
+        float *xyz = (float *)(dst + (size_t)i * 24u + 12u);
+        xyz[0] = src[i * 3u + 0u];
+        xyz[1] = src[i * 3u + 1u];
+        xyz[2] = src[i * 3u + 2u];
     }
-    sceKernelDcacheWritebackRange(verts, (unsigned int)(n * sizeof(PmapVertex)));
+    sceKernelDcacheWritebackRange(player_verts, (unsigned int)(vert_count * 24u));
 }
