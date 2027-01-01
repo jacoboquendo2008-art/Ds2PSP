@@ -47,20 +47,20 @@ static void update_player_anim(void *player_verts, uint32_t vert_count, const Sc
     g_prev_anim_btns = btns;
 
     /* Circle: hold >= 12 frames = sprint; quick tap release = 24-frame smooth 8-stage dodge roll */
-    if (btns & PSP_CTRL_CIRCLE) {
+    if (btns & 0x2000u) {
         g_circle_hold++;
     } else {
-        if ((released & PSP_CTRL_CIRCLE) && g_circle_hold > 0u && g_circle_hold < 12u && g_roll_timer <= 0) {
+        if ((released & 0x2000u) && g_circle_hold > 0u && g_circle_hold < 12u && g_roll_timer <= 0) {
             g_roll_timer = 24;
         }
         g_circle_hold = 0u;
     }
 
-    if ((pressed & PSP_CTRL_SQUARE) && g_item_timer <= 0 && g_roll_timer <= 0) {
+    if ((pressed & 0x8000u) && g_item_timer <= 0 && g_roll_timer <= 0) {
         g_item_timer = 28;
     }
 
-    if ((pressed & PSP_CTRL_RTRIGGER) && g_atk_timer <= 0 && g_roll_timer <= 0) {
+    if ((pressed & 0x0200u) && g_atk_timer <= 0 && g_roll_timer <= 0) {
         g_atk_timer = 20;
     }
 
